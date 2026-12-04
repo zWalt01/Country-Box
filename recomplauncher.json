@@ -3,7 +3,6 @@
   "format": 1,
   "name": "Country-Box",
   "repo": "zWalt01/Country-Box",
-  "min": "0.90.0-beta.36",
   "game": {
     "kind": "folder",
     "label": "Your extracted copy of Donkey Kong Country Returns HD or Tropical Freeze (Switch, US, version 1.0.0): the folder with exefs/ and romfs/. To add the other game later, pick its folder here and it is set up too.",
@@ -21,11 +20,7 @@
       ],
       "saves": [
         "{data}/games/dkcrhd/profile",
-        "{data}/games/dkcrhd/mp4.ini",
-        "{local}/country-box/games/dkcrhd/profile",
-        "{local}/country-box/games/dkcrhd/mp4.ini",
-        "{install}/../Country-Box-data/games/dkcrhd/profile",
-        "{install}/../Country-Box-data/games/dkcrhd/mp4.ini"
+        "{data}/games/dkcrhd/mp4.ini"
       ]
     },
     {
@@ -37,11 +32,7 @@
       ],
       "saves": [
         "{data}/games/dkctf/profile",
-        "{data}/games/dkctf/mp4.ini",
-        "{local}/country-box/games/dkctf/profile",
-        "{local}/country-box/games/dkctf/mp4.ini",
-        "{install}/../Country-Box-data/games/dkctf/profile",
-        "{install}/../Country-Box-data/games/dkctf/mp4.ini"
+        "{data}/games/dkctf/mp4.ini"
       ]
     }
   ],
@@ -63,30 +54,13 @@
       "--setup",
       "auto={game}"
     ],
-    "label": "Building the game from your copy, once: about 3 minutes for Tropical Freeze and 10 for Returns HD on an 8-core PC, longer on a Steam Deck",
-    "timeout": 10800
+    "label": "Building the game from your copy, once: about 3 minutes for Tropical Freeze and 10 for Returns HD on an 8-core PC, longer on a Steam Deck"
   },
   "config": [
     {
       "id": "dkcrhd",
       "format": "ini",
       "file": [
-        {
-          "path": "{data}/games/dkcrhd/mp4.ini",
-          "if": "{data}/.country-box-data-copied"
-        },
-        {
-          "path": "{install}/../Country-Box-data/games/dkcrhd/mp4.ini",
-          "if": "{install}/../Country-Box-data/games"
-        },
-        {
-          "path": "{data}/games/dkcrhd/mp4.ini",
-          "if": "{data}/games"
-        },
-        {
-          "path": "{local}/country-box/games/dkcrhd/mp4.ini",
-          "if": "{local}/country-box/games"
-        },
         {
           "path": "{data}/games/dkcrhd/mp4.ini"
         }
@@ -96,22 +70,6 @@
       "id": "dkctf",
       "format": "ini",
       "file": [
-        {
-          "path": "{data}/games/dkctf/mp4.ini",
-          "if": "{data}/.country-box-data-copied"
-        },
-        {
-          "path": "{install}/../Country-Box-data/games/dkctf/mp4.ini",
-          "if": "{install}/../Country-Box-data/games"
-        },
-        {
-          "path": "{data}/games/dkctf/mp4.ini",
-          "if": "{data}/games"
-        },
-        {
-          "path": "{local}/country-box/games/dkctf/mp4.ini",
-          "if": "{local}/country-box/games"
-        },
         {
           "path": "{data}/games/dkctf/mp4.ini"
         }
@@ -419,42 +377,10 @@
   "folders": {
     "saves": [
       {
-        "path": "{data}/games",
-        "if": "{data}/.country-box-data-copied"
-      },
-      {
-        "path": "{install}/../Country-Box-data/games",
-        "if": "{install}/../Country-Box-data/games"
-      },
-      {
-        "path": "{data}/games",
-        "if": "{data}/games"
-      },
-      {
-        "path": "{local}/country-box/games",
-        "if": "{local}/country-box/games"
-      },
-      {
         "path": "{data}/games"
       }
     ],
     "logs": [
-      {
-        "path": "{data}/logs",
-        "if": "{data}/.country-box-data-copied"
-      },
-      {
-        "path": "{install}/../Country-Box-data/logs",
-        "if": "{install}/../Country-Box-data/logs"
-      },
-      {
-        "path": "{data}/logs",
-        "if": "{data}/logs"
-      },
-      {
-        "path": "{local}/country-box/logs",
-        "if": "{local}/country-box/logs"
-      },
       {
         "path": "{data}/logs"
       }

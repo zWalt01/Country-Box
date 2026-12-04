@@ -463,34 +463,7 @@ int main(int argc, char **argv) {
     const Migration *hub_migration = nullptr;   // the hub asks
     Migration mig;
     bool fixed = !home.empty() || (getenv("CB_LAUNCHER_HOME") && *getenv("CB_LAUNCHER_HOME"));
-    // RecompLauncher's {data} (relocate.h): the first start copies the old data folder in; until that has worked,
-    // the old folder stays this run's, as before
-    bool kept_old = false;
-    if (!fixed) {
-        OldDataCopy od = plan_old_data_copy();
-        if (od.needed && od.busy) {
-            set_base_home(od.from), kept_old = true;
-            notice = "Your data stays in " + od.from + " for now: a game is running from there. It is copied into " +
-                     od.to + " the next time you start.";
-        } else if (od.needed) {
-            LibraryMove m;
-            std::thread t([&] { copy_old_data(od, m); });
-            while (!m.finished.load()) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(300));
-                if (m.total.load() > 0)
-                    fprintf(stderr, "progress %.3f copying your Country-Box data into %s\n", (double)m.done.load() / (double)m.total.load(), od.to.c_str());
-            }
-            t.join();
-            if (m.ok) fprintf(stderr, "launcher: your data was copied from %s to %s (the old folder was left as it was)\n", od.from.c_str(), od.to.c_str());
-            else {
-                set_base_home(od.from), kept_old = true;
-                notice = "Your data stays in " + od.from + " for now: copying it into " + od.to + " failed. " + m.headline + " " +
-                         m.explain + " The next start tries again.";
-            }
-        }
-        if (kept_old) fprintf(stderr, "launcher: %s\n", notice.c_str());
-    }
-    if (!fixed && !kept_old) mig = plan_migration();
+    if (!fixed) mig = plan_migration();
     if (!library_choice.empty() && !mig.ask())
         fprintf(stderr, "launcher: --library-choice: nothing to choose (%s)\n",
                 mig.stay ? "already kept where it is" : mig.busy ? "a game is running from the old place" : "no old library to move");
@@ -526,7 +499,7 @@ int main(int argc, char **argv) {
                 notice = "Your library stays in " + mig.from + ": moving it failed. " + m.headline + " " + m.explain;
         }
         if (!notice.empty()) fprintf(stderr, "launcher: %s\n", notice.c_str());
-    } else if (!fixed && !kept_old && !base_note().empty()) {
+    } else if (!fixed && !base_note().empty()) {
         notice = base_note();
         fprintf(stderr, "launcher: %s\n", notice.c_str());
     }

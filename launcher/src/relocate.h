@@ -29,18 +29,9 @@
 //
 // RecompLauncher (Linux only): it unpacks the AppImage into the game's folder, runs its AppRun and passes
 // RECOMPLAUNCHER_DATA ({data}, recompdata inside that folder). That is the data folder then, so everything stays with
-// the game the launcher moves, backs up and uninstalls; without the variable nothing changes. The first start with it
-// COPIES in what 1.0.7 to 1.0.9 kept next to the game's folder (<library>/Country-Box-data); nothing there is moved or
-// deleted. Each item goes to <name>.copying, is read back, and only then is renamed into place; a marker
-// (.country-box-data-copied) is written last and is the only sign it is done. A start cut short leaves .copying items
-// that the next start removes and copies again. A folder {data} already has (the launcher writes
-// games/<game>/mp4.ini before a game starts) is gone into, and what it lacks is copied file by file; nothing there is
-// overwritten except each game's mp4.ini, which the old one replaces (also through .copying) until the marker is
-// written. Each item is noted in a journal (.country-box-copying-items) before it is renamed into place; a copy that
-// fails takes those items back, and so does the next start after one cut short, so they are copied again from the old
-// folder as it is then (that run played from it). Nothing else in {data} is removed. The journal goes after the
-// marker. Temporary files and caches are not copied. If the copy fails, that run keeps the old folder, and the next
-// start tries again. With RECOMPLAUNCHER_DATA the hub can't move the library: the launcher keeps it in {data}.
+// the game the launcher moves, backs up and uninstalls; without the variable nothing changes. What 1.0.7 to
+// 1.0.9 kept next to the game's folder (<library>/Country-Box-data) is left alone: nothing there is read, copied,
+// moved or deleted. With RECOMPLAUNCHER_DATA the hub can't move the library: the launcher keeps it in {data}.
 #pragma once
 #include <atomic>
 #include <cstdint>
@@ -103,14 +94,3 @@ bool keep_library_here(const Migration &plan, std::string &err);
 // Runs it (blocking; run on a thread for progress). picked: "" = the data folder, else the folder the player chose
 // (library_target rules). On success the base is the data folder (set_base_home), recording where the library is.
 void migrate_library(const Migration &plan, const std::string &picked, LibraryMove &m);
-
-// The first-start copy into RecompLauncher's {data} (above). needed: there is something to copy and it was not
-// copied before. busy: a game runs from the old folder right now (it stays this run's; try again next start).
-struct OldDataCopy {
-    bool needed = false, busy = false;
-    std::string from;   // <library>/Country-Box-data
-    std::string to;     // RECOMPLAUNCHER_DATA
-};
-OldDataCopy plan_old_data_copy();
-// Runs it (blocking; run on a thread for progress): m.ok, or m.headline and m.explain; then m.finished.
-void copy_old_data(const OldDataCopy &plan, LibraryMove &m);
