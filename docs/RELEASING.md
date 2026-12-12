@@ -30,8 +30,9 @@ build a game fails the release instead of being published.
 The Windows package never carries OpenH264: Cisco's patent licence asks that its binary be downloaded separately to
 the player's PC, which Prepare does (`core/tools/openh264.py`, where the version and SHA-256 are pinned).
 
-What the Windows package is made from is pinned by version and SHA-256 in `launcher/fetch_windows_toolchain.py`
-(llvm-mingw, SDL 3, ninja) and by MSYS2's packages for opus, libvpx, zlib, OpenH264 and Vulkan. To update one of the
-first three, change its URL and hash there.
+What the Windows package is made from is pinned by version and SHA-256 in `launcher/fetch_windows_toolchain.py`:
+llvm-mingw, SDL 3, ninja, and the MSYS2 packages for opus, libvpx, zlib, OpenH264 and Vulkan. To update one, change its
+version (or URL) and hash there. For the MSYS2 packages, https://packages.msys2.org shows both. Keep the OpenH264
+package on the version of the Cisco DLL in `core/tools/openh264.py`, and the two Vulkan packages on the same version.
 
 If a version's release is wrong, delete the release and its tag, then run the workflow again.

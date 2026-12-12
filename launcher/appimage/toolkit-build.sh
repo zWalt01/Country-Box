@@ -60,7 +60,7 @@ cp -a /tmp/khdr/usr/include/. "$K/sysroot/usr/include/"
 git clone -q --depth 1 -b "$VK_TAG" https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/vkh
 rm -rf "$K/sysroot/usr/include/vulkan" "$K/sysroot/usr/include/vk_video"
 cp -a /tmp/vkh/include/vulkan /tmp/vkh/include/vk_video "$K/sysroot/usr/include/"
-# OpenH264: sólo los headers (ov_movie.c abre la biblioteca con dlopen y pide la ABI de 2.6.0, soname 8)
+# OpenH264: sólo los headers (ov_movie.c abre la biblioteca con dlopen y pide la ABI de 2.7.0, soname 8)
 git clone -q --depth 1 -b "$H264_TAG" https://github.com/cisco/openh264.git /tmp/h264
 mkdir -p "$K/sysroot/usr/include/wels"
 cp /tmp/h264/codec/api/wels/*.h "$K/sysroot/usr/include/wels/"

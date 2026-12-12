@@ -69,7 +69,7 @@ else
     case "$ENGINE" in *podman) KUID=0 KGID=0 ;; *) KUID=$(id -u) KGID=$(id -g) ;; esac
     "$ENGINE" run --rm -v "$ROOT:/src:ro" -v "$CACHE:/cache:ro" -v "$OUT/appimage/container:/out" \
         -e LLVM_TAR=LLVM-23.1.5-Linux-X64.tar.xz -e PY_TAR=cpython-3.12.16-20261110.tar.gz \
-        -e KHDR_PKG=linux-api-headers-7.3-1-x86_64.pkg.tar.zst -e VK_TAG=v1.4.363 -e H264_TAG=v2.6.0 \
+        -e KHDR_PKG=linux-api-headers-7.3-1-x86_64.pkg.tar.zst -e VK_TAG=v1.4.363 -e H264_TAG=v2.7.0 \
         -e SDL_TAG="$SDL_TAG" -e HOST_UID="$KUID" -e HOST_GID="$KGID" ubuntu:22.04 sh /src/launcher/appimage/toolkit-build.sh
     cp -a "$OUT/appimage/container/toolkit" "$APPDIR/usr/share/country-box/toolkit"
 fi

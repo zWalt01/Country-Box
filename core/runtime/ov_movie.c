@@ -32,8 +32,9 @@
 // decoder in its place starves the game's movie player (it stops feeding input about 27 s into the opening cinematic
 // and waits for frames, a black screen with the music going on, issue #2), so movie_require_codec refuses to start
 // without it. The library is OPENH264_LIB next to the executable, else the system's OPENH264_LIB or libopenh264.so
-// (dlopen). Country-Box: the headers are the system's (2.6.0, soname 8); an older soname is another ABI and is not
-// looked for.
+// (dlopen). Country-Box: the ABI is soname 8 (OpenH264 2.6 and 2.7; an older soname is another ABI and is not
+// looked for), and the version the log prints is the one in platform/compat/wels/codec_ver.h (2.7.0, the DLL
+// Prepare downloads on Windows).
 #include <emmintrin.h>
 #include <limits.h>
 #include <pthread.h>

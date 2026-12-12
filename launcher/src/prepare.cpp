@@ -771,7 +771,7 @@ bool PrepareJob::fetch_h264(const std::string &python) {
     outcome_.headline = "Cisco's OpenH264 video codec could not be downloaded.";
     outcome_.explain = "The game's videos need it. " + line();
     outcome_.hint = "Check your connection and press Prepare to try again, or download it yourself:\n"
-                    "https://ciscobinary.openh264.org/openh264-2.6.0-win64.dll.bz2\n"
+                    "https://ciscobinary.openh264.org/openh264-2.7.0-win64.dll.bz2\n"
                     "Put that file (no need to unpack it) in this folder, then press Prepare:\n" + dir;
     return false;
 #else
