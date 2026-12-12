@@ -46,8 +46,8 @@ ZIP, extract it anywhere and run `country-box-launcher.exe`. There is
 nothing to install: the compiler (llvm-mingw), Python and the libraries that Prepare needs are inside the ZIP.
 
 Windows H.264 playback uses Cisco's OpenH264 binary. The ZIP does not include it: the first Prepare downloads
-`openh264-2.6.0-win64.dll.bz2` from `ciscobinary.openh264.org`, checks the DLL's SHA-256
-(`2076cb5675ec6c1a4c70e7a2a322552f547b6eeed649d6dfcd9e02a543b24691`) and keeps it in `Country-Box-data/openh264/`.
+`openh264-2.7.0-win64.dll.bz2` from `ciscobinary.openh264.org`, checks the DLL's SHA-256
+(`0ef5e7f3b38753b15c13afa0418d4d7805fa228e6adfd3e425bbf758cff1c288`) and keeps it in `Country-Box-data/openh264/`.
 If the download fails, press Prepare again, or download the file yourself into that folder. You can turn the codec
 off and on in the About tab (the games need it to start).
 
