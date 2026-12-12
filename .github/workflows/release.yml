@@ -213,37 +213,24 @@ jobs:
           Copy-Item core/build/xlate/mp4_xlate.exe.id core/build/xlate/mp4_xlate.id
 
       # What the package is built from and carries, each downloaded by version and checked by SHA-256
-      # (the pins are in launcher/fetch_windows_toolchain.py): llvm-mingw, SDL 3's mingw package, ninja.
-      - name: Fetch llvm-mingw, SDL 3 and ninja
+      # (the pins are in launcher/fetch_windows_toolchain.py): llvm-mingw, SDL 3's mingw package, ninja, and the
+      # MSYS2 packages for the headers and libraries of opus, libvpx, zlib, Vulkan and OpenH264 that the game is built
+      # against on the player's PC. MSYS2 itself is not installed. zstandard only unpacks those packages here; the
+      # bundled Python does not get it.
+      - name: Fetch llvm-mingw, SDL 3, ninja and the MSYS2 packages
         shell: pwsh
         run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: zstandard==0.23.0
+          if ($LASTEXITCODE -ne 0) { throw "pip install zstandard failed ($LASTEXITCODE)" }
           python launcher/fetch_windows_toolchain.py --out build/windows-toolchain
           if ($LASTEXITCODE -ne 0) { throw "fetch_windows_toolchain.py failed ($LASTEXITCODE)" }
 
-      # MSYS2 only for its packages (the headers and libraries of opus, libvpx, zlib, Vulkan and OpenH264 that the game
-      # is built against on the player's PC); nothing of it, no DLL, goes into the package.
-      - name: Setup MSYS2 (UCRT64 packages)
-        id: msys2
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
-        with:
-          msystem: UCRT64
-          update: true
-          install: >-
-            mingw-w64-ucrt-x86_64-opus
-            mingw-w64-ucrt-x86_64-libvpx
-            mingw-w64-ucrt-x86_64-zlib
-            mingw-w64-ucrt-x86_64-openh264
-            mingw-w64-ucrt-x86_64-vulkan-headers
-            mingw-w64-ucrt-x86_64-vulkan-loader
-
       - name: Assemble deps-mingw
         shell: pwsh
-        env:
-          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
           python launcher/make_windows_deps.py `
             --sdl build/windows-toolchain/SDL3 `
-            --msys2 "$env:MSYS2_LOCATION\ucrt64" `
+            --msys2 build/windows-toolchain/msys2/ucrt64 `
             --ninja build/windows-toolchain/ninja/ninja.exe `
             --out build/deps-mingw
           if ($LASTEXITCODE -ne 0) { throw "make_windows_deps.py failed ($LASTEXITCODE)" }
