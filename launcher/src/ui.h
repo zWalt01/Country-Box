@@ -135,6 +135,7 @@ private:
     bool browse_library_ = false;  // the same browser, picking where the library goes
     char path_buf_[4096] = {};     // the path field: the folder shown, or what the player typed or pasted
     bool list_top_ = false;        // a new folder: the list starts at its top
+    bool list_focus_ = false;      // a folder was opened from the list: its first folder (else "..") takes the focus
     bool list_drag_ = false, list_dragged_ = false;   // a press that began on the list; it moved far enough to scroll
     bool picker_open_ = false;     // the system's folder dialog is up (its answer arrives on another thread)
     void take_picker_answer();
