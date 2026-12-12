@@ -25,6 +25,7 @@ The game logic advances a fixed 1/60 s step per frame. Measured on level 14 at 9
 finished in 82.8 s versus 123.2 s at 60 Hz (1.49× faster) with the same frame count (7,421 vs 7,393).
 60 fps is therefore the correct game speed, not a limitation of the port; higher rates need a
 real-time step patch that is not done.
+(Added later, in 1.0.10: an experimental 120 Hz mode for Tropical Freeze 1.0.0, not covered by these measurements.)
 
 ## Shaders are prepared before you play (Returns HD, 2026-11-11)
 
@@ -36,6 +37,7 @@ pipeline compilation**: no level asked for a variant or pipeline outside the pre
 Tropical Freeze (measured 2026-11-12, fresh install, same three levels): shader preparation covers every program in the
 game's files; 240 programs the game builds while it runs cannot be prepared ahead. Each level load still translated
 28–34 shaders (worst stall 91–313 ms) and 2 more during play — a known issue (see KNOWN-ISSUES).
+(These figures predate 1.0.6, which reduced the shaders translated while playing a level.)
 
 ## Whole-game and level results: Tropical Freeze
 

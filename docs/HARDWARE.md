@@ -20,6 +20,12 @@ Steam Deck Game Mode with its default power settings: not measured yet.
 - Requires Vulkan. The renderer is Vulkan-only.
 - Measured on AMD RX 9070 XT with Mesa RADV 26.2.5 on Wayland (2026-11-11/12 measurements).
 
+## Windows PC
+
+- x86-64 with AVX2 and Vulkan.
+- No measurements on real Windows hardware yet. The download is experimental: tested under Wine and by a few players
+  on Windows.
+
 ## CPU
 
 - x86-64-v3 (the Steam Deck's Zen 2 and anything recent).
@@ -37,4 +43,5 @@ HUD centred at 16:9; its video cinematics are stretched 11 % (known issue). Retu
 ## Refresh rate
 
 Refresh rate is 60 Hz only. 90 Hz and "variable" are hidden until the real-time step patch exists,
-because at 90 Hz the game runs 1.49× too fast (measured; see [TESTING.md](TESTING.md)).
+because at 90 Hz the game runs 1.49× too fast (measured on Returns HD; see [TESTING.md](TESTING.md)).
+The exception is Tropical Freeze 1.0.0, which has an experimental native 120 Hz mode (`CB_DKCTF_120=1`).

@@ -13,15 +13,24 @@
   changes the driver identity.
 - **Tropical Freeze cinematics**: frame pacing under review (one measured cutscene dropped 315 of
   4,471 frames to keep time, 2026-11-11).
-- **Tropical Freeze shader stutter on level load**: 28–34 shaders are still translated while each level loads (worst
-  stall 91–313 ms) and ~2 during play, on a fresh install (measured 2026-11-12). They come from a few bytes the game
-  rewrites in each shader's control data at every boot; a fix is in progress.
+- **Tropical Freeze shader stutter on level load**: some shaders are still translated while a level loads. Since 1.0.6
+  a clean install translates 16 while playing a level (measured for 1.0.6, down from 74–90); the game builds those
+  while it runs, so they can't be prepared ahead.
+- **Returns HD 1.1.0 has no shader lists yet**: shaders are translated the first time they appear, so you may see short
+  hitches.
+- **Tropical Freeze particle effects** (experimental): a short hitch can happen the first time an effect appears.
 - **Tropical Freeze video cinematics at 16:10** are stretched 11 % taller (the in-engine scenes and the HUD are fine).
   Use the 16:9 picture (`video.aspect=fit`) if it bothers you.
 - **CPU requirement**: the build targets x86-64-v3 (AVX2, FMA, BMI2): Intel Haswell (2013) or newer, AMD Zen or newer,
   Steam Deck. Older CPUs, and ARM, are not supported.
-- **The first build is long**: about 9 minutes for Returns HD on an 8-core PC (see INSTALL). A Steam Deck has no
-  compiler: build on a PC and import the build.
+- **The first build is long**: about 9 minutes for Returns HD on an 8-core PC (see INSTALL).
+- **Preparing on the Steam Deck is the least tested route**: if it fails, report it in
+  [#15](https://github.com/zWalt01/Country-Box/issues/15), or build on a Linux PC and import the build.
+- **Windows is experimental**: tested under Wine and by a few players on Windows. Reports from real Windows machines
+  are welcome.
+- **Co-op is experimental** (`MP4_COOP=1`): player 2 has no rumble or gyro yet.
+- **120 Hz is experimental** (`CB_DKCTF_120=1`, Tropical Freeze 1.0.0 only): moving platforms and some collisions are
+  not fully tested.
 - **Save states are experimental** (1.0.4): they have not been deeply tested yet, so they may not work everywhere.
   F5 / F6 or Select+Start → menu. They freeze the whole game and write it to `profile/savestates/` (about 1.7–2 GB
   each, the last 3 kept): under a second on a fast SSD (measured on PC, 2026-11-13), longer on a microSD card. They

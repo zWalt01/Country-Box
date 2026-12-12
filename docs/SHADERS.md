@@ -1,6 +1,6 @@
 # Shader preparation before play
 
-As with modern games, shaders are prepared after installation, and the game cannot be played until preparation finishes. Relevant code: `core/runtime/shader_prep.c` (generic), `core/runtime/shader_src_unity.c` (Returns HD), `core/runtime/ui/prep_screen.cpp` (screen). Shader lists: `games/dkcrhd/`.
+As with modern games, shaders are prepared after installation, and the game cannot be played until preparation finishes. Relevant code: `core/runtime/shader_prep.c` (generic), `core/runtime/shader_src_unity.c` (Returns HD), `core/runtime/ui/prep_screen.cpp` (screen). Shader lists: `games/dkcrhd/` and `games/dktf/`. There are none for Returns HD 1.1.0 yet, so its shaders are translated the first time they appear.
 
 ## What happens
 

@@ -2,7 +2,7 @@
 
 # Country-Box
 
-**Ports nativos para Linux y Steam Deck de *Donkey Kong Country Returns HD* y *Donkey Kong Country: Tropical Freeze*,
+**Ports nativos para Linux, Steam Deck y Windows de *Donkey Kong Country Returns HD* y *Donkey Kong Country: Tropical Freeze*,
 compilados en tu computadora a partir de tu propia copia.**
 
 [English](../README.md) · [Guía de instalación](INSTALL.md) · [Instalar con un agente de IA](../AGENT-INSTALL.md) ·
@@ -18,15 +18,14 @@ muestra capturas ni video de los juegos.*
 
 Quería jugar estos dos juegos de forma nativa en mi Steam Deck, fáciles de instalar y fluidos al jugar, y no encontré
 ninguna recompilación de ninguno. Así que hice una. El código del juego se convierte a C y se compila como un programa
-nativo de Linux en tu propia computadora.
+nativo para Linux o Windows en tu propia computadora.
 
 > **Country-Box no incluye nada de los juegos.** Tú pones tu propia copia; el launcher la verifica, compila el juego y
 > lo ejecuta. Nada aquí extrae ni descifra nada, y este proyecto nunca dice dónde conseguir un juego.
 
 ## Requisitos
 
-**Tu propia copia del juego**: Nintendo Switch, sin actualizaciones aplicadas, extraída en una carpeta con `exefs/` y
-`romfs/`:
+**Tu propia copia del juego**: Nintendo Switch, extraída en una carpeta con `exefs/` y `romfs/`:
 
 | Juego | Versión | Región probada | Title ID |
 |---|---|---|---|
@@ -37,35 +36,68 @@ En Switch, las otras regiones suelen traer los mismos archivos; el launcher revi
 
 **Una computadora para compilarlo:**
 
-- **Linux en x86-64** con un CPU que tenga AVX2 (Intel Haswell / AMD Zen o más nuevo) y una GPU con Vulkan.
-- **Herramientas de compilación** (`clang`, `lld`, `ninja` y algunas librerías): si falta alguna, el launcher te da el
+- **x86-64** con un CPU que tenga AVX2 (Intel Haswell / AMD Zen o más nuevo) y una GPU con Vulkan, con **Linux** o
+  **Windows**.
+- **Linux:** el AppImage trae un kit de compilación para PCs sin compilador. Si aún falta algo, el launcher te da el
   comando exacto para tu distribución.
-- **Steam Deck:** ejecuta el juego, pero no lo puede compilar. Compílalo en una PC con Linux y usa **Import a build**
-  en la Deck.
+- **Windows** (🧪 experimental: probado bajo Wine y por algunos jugadores en Windows): no hay que instalar nada; el
+  compilador (llvm-mingw), Python y las librerías vienen en el ZIP.
+- **Steam Deck:** puedes preparar el juego en la propia Deck, o compilarlo en una PC con Linux y usar **Import a build**.
+
+En Windows, los videos H.264 usan el binario OpenH264 de Cisco. El ZIP no lo incluye: el primer Prepare descarga
+`openh264-2.6.0-win64.dll.bz2` desde `ciscobinary.openh264.org`, verifica el SHA-256 de la DLL
+(`2076cb5675ec6c1a4c70e7a2a322552f547b6eeed649d6dfcd9e02a543b24691`) y la guarda en `Country-Box-data/openh264/`.
+Si la descarga falla, pulsa Prepare de nuevo o baja el archivo a esa carpeta. Puedes desactivar y activar el códec en
+la pestaña About (los juegos lo necesitan para arrancar).
+
+OpenH264 Video Codec provided by Cisco Systems, Inc. [Licencia](../core/tools/openh264-BINARY_LICENSE.txt).
 
 ## Instalar
 
+**Linux y Steam Deck**
+
 1. Baja el AppImage desde [Releases](https://github.com/zWalt01/Country-Box/releases) y dale permiso de ejecución.
+   También hay un `.tar.gz` si prefieres no usar AppImages.
 2. Ábrelo, elige **Add your copy** y señala la carpeta de tu juego.
-3. Pulsa **PREPARE**: unos 9 minutos para *Returns HD* y 2½ para *Tropical Freeze* en una PC de 8 núcleos, una sola vez.
+3. Pulsa **PREPARE**: la primera vez, unos 9 minutos para *Returns HD* y 2½ para *Tropical Freeze* en una PC de 8
+   núcleos.
 4. Pulsa **PLAY**.
 
-Para abrir un juego directo desde Steam o un acceso directo, sin pasar por el launcher, usa la opción de inicio
-`--returns` o `--freeze` ([cómo](INSTALL.md#start-a-game-directly-steam-shortcuts), en inglés).
+**Windows** (🧪 experimental)
 
-Las actualizaciones se instalan solas y sólo recompilan lo que cambió. ¿Usas un agente de IA? Dale
-[AGENT-INSTALL.md](../AGENT-INSTALL.md). Todos los detalles: [INSTALL.md](INSTALL.md).
+1. Baja el ZIP de Windows desde [Releases](https://github.com/zWalt01/Country-Box/releases) y extráelo donde quieras.
+2. Ejecuta `country-box-launcher.exe` y sigue los mismos pasos: **Add your copy**, **PREPARE**, **PLAY**. Para actualizar Country-Box, extrae el ZIP
+   nuevo encima de la carpeta.
 
-## Estado — versión 1.0.4
+¿Usas un agente de IA? Dale [AGENT-INSTALL.md](../AGENT-INSTALL.md). Todos los detalles: [INSTALL.md](INSTALL.md).
+
+## Funciones
+
+**Experimental**
+
+- **Estados de guardado:** F5 guarda, F6 carga; se conservan los 3 últimos mientras el juego siga abierto.
+- **Cooperativo local para dos** en ambos juegos: `MP4_COOP=1` (el jugador 2 aún no tiene vibración ni giroscopio).
+- **120 Hz nativos en *Tropical Freeze* 1.0.0:** `CB_DKCTF_120=1`, con una pantalla de 120 Hz.
+- **Mods de RomFS** con `MP4_ROMFS_MODS`.
+
+**Línea de comandos**
+
+`--returns` o `--freeze` abre un juego sin pasar por el launcher, útil para Steam o un acceso directo
+([cómo](INSTALL.md#start-a-game-directly-steam-shortcuts), en inglés). `--help` muestra `--skip`, `--fullscreen`,
+`--windowed`, `--resolution WxH`, `--data-dir DIR` y más.
+
+En las opciones de inicio de Steam, las variables se escriben así: `MP4_COOP=1 %command%`.
+
+## Estado — versión 1.0.12
 
 | | Returns HD | Tropical Freeze |
 |---|---|---|
 | Jugable | ✅ juego completo, PC y Steam Deck | ✅ PC y Steam Deck |
 | Fluidez | 60 fps en los 81 niveles; 99.9 % de los frames sin tirones | 60 fps en los niveles medidos |
 | Steam Deck | 60 fps con la APU a 8–9 W | se juega bien |
-| Shaders | todos preparados antes de jugar | algunos se compilan al cargar un nivel: pausas cortas ([problema conocido](KNOWN-ISSUES.md)) |
+| Shaders | 1.0.0: preparados antes de jugar; 1.1.0: se traducen al aparecer por primera vez (tirones cortos) | algunos se compilan al cargar un nivel: pausas cortas ([problema conocido](KNOWN-ISSUES.md)) |
 | Pantalla 16:10 | 16:9 | ✅ 16:10 nativo |
-| Estados de guardado | 🧪 experimental, sin pruebas a fondo: F5 / F6, o Select+Start → menú ([se busca opinión](KNOWN-ISSUES.md), en inglés) | 🧪 experimental, sin pruebas a fondo: F5 / F6, o Select+Start → menú |
+| Estados de guardado | 🧪 experimental ([se busca opinión](KNOWN-ISSUES.md), en inglés) | 🧪 experimental |
 
 Cómo se midió cada cifra: [TESTING.md](TESTING.md) (en inglés).
 
