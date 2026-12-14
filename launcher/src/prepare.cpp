@@ -876,10 +876,11 @@ bool PrepareJob::do_lift(const std::string &python) {
     set_line_text("lifting the code from your copy (" + why + ")");
     std::error_code ec;
     fs::create_directories(gen_dir_, ec);
-    int jobs = prep_jobs(false);
-    if (!child({python, payload_ + "/core/recomp/gen.py", "--exefs", copy_ + "/exefs", "--out", gen_dir_,
-                "--jobs", std::to_string(jobs)},
-               payload_ + "/core/recomp", "lift")) {
+    // Without --jobs, gen.py sizes its worker pool by the free memory as well as the CPU count.
+    std::vector<std::string> argv = {python, payload_ + "/core/recomp/gen.py", "--exefs", copy_ + "/exefs",
+                                     "--out", gen_dir_};
+    if (const char *e = getenv("CB_PREP_JOBS"); e && atoi(e) > 0) argv.push_back("--jobs"), argv.push_back(e);
+    if (!child(argv, payload_ + "/core/recomp", "lift")) {
         if (outcome_.kind != "cancelled") {
             outcome_.kind = "lift";
             outcome_.headline = "Turning your copy's code into C did not finish.";
