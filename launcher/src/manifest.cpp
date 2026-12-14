@@ -13,6 +13,7 @@
 
 #include "json.h"
 #include "sha256.h"
+#include "path_utf8.h"
 
 namespace fs = std::filesystem;
 
@@ -198,7 +199,7 @@ static bool is_dir(const fs::path &p) {
 static bool has_both(const fs::path &p) { return is_dir(p / "exefs") && is_dir(p / "romfs"); }
 
 static bool packed_file(const fs::path &p) {
-    std::string e = p.extension().string();
+    std::string e = path_utf8(p.extension());
     std::transform(e.begin(), e.end(), e.begin(), ::tolower);
     return e == ".nsp" || e == ".xci" || e == ".nca" || e == ".nsz" || e == ".xcz";
 }
@@ -210,10 +211,10 @@ static bool find_root(const std::string &path, VerifyResult &r) {
         r.kind = VerifyResult::NotFound;
         return false;
     }
-    if (has_both(p)) return r.root = p.string(), true;
-    std::string base = p.filename().string();
+    if (has_both(p)) return r.root = path_utf8(p), true;
+    std::string base = path_utf8(p.filename());
     if ((base == "exefs" || base == "romfs") && has_both(p.parent_path())) {
-        r.root = p.parent_path().string();
+        r.root = path_utf8(p.parent_path());
         r.note = "You chose the " + base + " folder; the folder above it holds both exefs and romfs, so that one was checked.";
         return true;
     }
@@ -234,8 +235,8 @@ static bool find_root(const std::string &path, VerifyResult &r) {
     };
     for (auto &sub : scan(p, true)) scan(sub, false);
     if (found.size() == 1) {
-        r.root = found[0].string();
-        r.note = "The game folders were found inside " + fs::relative(found[0], p, ec).string() + ".";
+        r.root = path_utf8(found[0]);
+        r.note = "The game folders were found inside " + path_utf8(fs::relative(found[0], p, ec)) + ".";
         return true;
     }
     r.kind = packed ? VerifyResult::Packed : VerifyResult::NotExtracted;
@@ -355,7 +356,7 @@ void VerifyJob::run() {
     phase.store(Listing);
     if (!m || !find_root(path_, r)) return finish();
     fs::path root(r.root);
-    r.title_id = npdm_title_id((root / "exefs").string());
+    r.title_id = npdm_title_id(path_utf8(root / "exefs"));
     if (r.title_id == m->title_id) m = pick_version(game_, root);   // the version, once the title id is the game's
     r.matched = m;
     if (r.title_id != m->title_id) {
@@ -387,7 +388,7 @@ void VerifyJob::run() {
     }
     std::error_code ec;
     for (auto it = fs::recursive_directory_iterator(root / "romfs", ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
-        if (it->is_regular_file(ec) && !listed.count(fs::relative(it->path(), root, ec).string())) r.extra++;
+        if (it->is_regular_file(ec) && !listed.count(path_utf8(fs::relative(it->path(), root, ec)))) r.extra++;
     // The program files decide the version: hash them before anything else.
     std::vector<const ManifestFile *> exefs, romfs;
     for (auto *f : todo) (f->path.rfind("exefs/", 0) == 0 ? exefs : romfs).push_back(f);

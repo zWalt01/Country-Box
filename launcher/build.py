@@ -74,14 +74,14 @@ def main():
         inc = ['-I', str(HERE / 'src'), '-I', str(IMGUI), '-I', str(BACKENDS), '-I', str(compat_dir)]
         if deps and (deps / 'include').is_dir():
             inc += ['-I', str(deps / 'include')]
-        defs = [f'-DCB_VERSION=\\"{version}\\"', '-D_WIN32_WINNT=0x0A00']
+        defs = [f'-DCB_VERSION=\\"{version}\\"', '-D_WIN32_WINNT=0x0A00', '-DIMGUI_USE_WCHAR32']
         libs = ['-static-libgcc', '-static-libstdc++']
         if deps and (deps / 'lib').is_dir():
             libs += ['-L' + str(deps / 'lib')]
         libs += ['-lSDL3', '-lkernel32', '-luser32', '-lshell32', '-lgdi32', '-lole32', '-luuid', '-lversion', '-lwinhttp']
     else:
         inc = ['-I', str(HERE / 'src'), '-I', str(IMGUI), '-I', str(BACKENDS)] + pkg('--cflags')
-        defs = [f'-DCB_VERSION=\\"{version}\\"']
+        defs = [f'-DCB_VERSION=\\"{version}\\"', '-DIMGUI_USE_WCHAR32']
         libs = pkg('--libs') + ['-ldl', '-lpthread']
 
     srcs = sorted(HERE.glob('src/*.c')) + sorted(HERE.glob('src/*.cpp')) + sorted(BACKENDS.glob('*.cpp')) + \
@@ -91,6 +91,7 @@ def main():
     # Country-Box: no backslash inside an f-string expression: Python < 3.12 (the release container, Ubuntu 22.04's
     # 3.10) refuses it; Windows paths are written with forward slashes for Ninja
     fwd = lambda x: str(x).replace('\\', '/')
+    q_arg = lambda x: f'"{fwd(x)}"'
     inc_fwd, libs_fwd = [fwd(x) for x in inc], [fwd(x) for x in libs]
     clang_q = str(clang).replace('\\', '/')
     clangxx_q = str(clangxx).replace('\\', '/')
@@ -113,6 +114,12 @@ def main():
         objs.append(o)
     exe_name = 'country-box-launcher.exe' if is_win else 'country-box-launcher'
     exe = out / exe_name
+    if is_win:   # launcher.rc: the manifest (UTF-8 code page), with the toolchain's windres
+        windres = str(Path(clang_q).parent / 'windres.exe').replace('\\', '/') if Path(clang_q).parent.name else 'windres'
+        res = out / 'obj' / 'launcher_rc.o'
+        lines += ['rule rc', f'  command = {windres} -I {q_arg(HERE / "src")} $in -o $out', '  description = RC $in',
+                  f'build {q(res)}: rc {q(HERE / "src" / "launcher.rc")} | {q(HERE / "src" / "launcher.manifest")}']
+        objs.append(res)
     lines += [f'build {q(exe)}: link ' + ' '.join(q(o) for o in objs), f'default {q(exe)}', '']
     text = '\n'.join(lines)
     nf = out / 'build.ninja'

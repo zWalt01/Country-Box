@@ -17,6 +17,7 @@
 
 #include "library.h"
 #include "manifest.h"
+#include "path_utf8.h"
 
 namespace fs = std::filesystem;
 
@@ -47,7 +48,7 @@ std::string recomplauncher_data_dir() {
     if (!d || d[0] != '/') return "";   // only an absolute path: never a folder relative to wherever this started
     std::string s = d;
     while (s.size() > 1 && s.back() == '/') s.pop_back();
-    return fs::path(s).lexically_normal().string();
+    return path_utf8(fs::path(s).lexically_normal());
 #endif
 }
 
@@ -70,7 +71,7 @@ static std::string beside_package_dir() {
     fs::path package = fs::path(exe).parent_path();
     std::error_code pec;
     if (!fs::is_directory(package / "prep", pec)) return "";
-    return (package / kDataFolder).string();   // inside it, beside the .exe
+    return path_utf8(package / kDataFolder);   // inside it, beside the .exe
 #endif
     // AppRun: the .AppImage file ($APPIMAGE), or the extracted folder (tarball, --appimage-extract) it runs from
     const char *e = getenv("CB_PORTABLE_EXE");
@@ -81,7 +82,7 @@ static std::string beside_package_dir() {
     if (parent.empty()) parent = ".";
     std::error_code ec;
     fs::path abs = fs::absolute(parent, ec);
-    return ((ec ? parent : abs).lexically_normal() / kDataFolder).string();
+    return path_utf8((ec ? parent : abs).lexically_normal() / kDataFolder);
 }
 
 std::string portable_data_dir() {
@@ -107,9 +108,9 @@ static void decide_base() {
     fs::path dir = p, parent = dir.parent_path();
     std::string why;
     if (fs::is_directory(dir, ec)) {
-        if (access(dir.string().c_str(), W_OK) != 0) why = "it can't be written";
+        if (access(path_utf8(dir).c_str(), W_OK) != 0) why = "it can't be written";
     } else if (!fs::is_directory(parent, ec)) why = "its folder is not there";
-    else if (access(parent.string().c_str(), W_OK) != 0) why = "that folder can't be written";
+    else if (access(path_utf8(parent).c_str(), W_OK) != 0) why = "that folder can't be written";
     else runs_programs(parent, why);
     if (why.empty()) {
         g_base = p;
@@ -165,9 +166,9 @@ std::string library_target(const std::string &picked) {
     std::error_code ec;
     fs::path p = fs::weakly_canonical(picked, ec);
     if (p.empty()) p = picked;
-    if (p == fs::weakly_canonical(default_launcher_home(), ec)) return p.string();   // back home, next to the tools
-    if (!fs::exists(p, ec) || is_empty_dir(p)) return p.string();
-    return (p / "Country-Box").string();
+    if (p == fs::weakly_canonical(default_launcher_home(), ec)) return path_utf8(p);   // back home, next to the tools
+    if (!fs::exists(p, ec) || is_empty_dir(p)) return path_utf8(p);
+    return path_utf8(p / "Country-Box");
 }
 
 static int64_t tree_bytes(const fs::path &p) {
@@ -197,13 +198,13 @@ static bool copy_tree(const fs::path &src, const fs::path &dst, std::atomic<int6
             fs::copy_file(s, d, fs::copy_options::none, e);
             if (!e) done += (int64_t)fs::file_size(s, e);
         }
-        if (e) err = d.string() + ": " + e.message();
+        if (e) err = path_utf8(d) + ": " + e.message();
         return !e;
     };
     if (!one(src, dst)) return false;
     if (!fs::is_directory(fs::symlink_status(src, ec))) return true;
     for (auto it = fs::recursive_directory_iterator(src, ec); it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        if (ec) return err = src.string() + ": " + ec.message(), false;
+        if (ec) return err = path_utf8(src) + ": " + ec.message(), false;
         if (!one(it->path(), dst / it->path().lexically_relative(src))) return false;
     }
     return true;
@@ -222,7 +223,7 @@ static bool same_bytes(const fs::path &a, const fs::path &b) {
 // What a save or a setting looks like: read back byte for byte after a copy (the rest is compared by size: the
 // builds and the generated C are many gigabytes and can be made again).
 static bool precious(const fs::path &rel) {
-    std::string s = rel.string(), ext = rel.extension().string();
+    std::string s = path_utf8(rel), ext = path_utf8(rel.extension());
     return s.find("profile/") != std::string::npos || s.rfind("profile", 0) == 0 || ext == ".ini" || ext == ".json" ||
            rel.filename() == "library-location";
 }
@@ -232,15 +233,15 @@ static bool same_tree(const fs::path &src, const fs::path &dst, std::string &err
     std::error_code ec;
     auto one = [&](const fs::path &s, const fs::path &d, const fs::path &rel) {
         std::error_code e;
-        if (fs::is_symlink(fs::symlink_status(s, e))) return fs::is_symlink(fs::symlink_status(d, e)) || (err = d.string() + ": missing", false);
+        if (fs::is_symlink(fs::symlink_status(s, e))) return fs::is_symlink(fs::symlink_status(d, e)) || (err = path_utf8(d) + ": missing", false);
         if (!fs::is_regular_file(s, e)) return true;
-        if (!fs::is_regular_file(d, e) || fs::file_size(s, e) != fs::file_size(d, e)) return err = d.string() + ": size differs", false;
-        if (precious(rel) && !same_bytes(s, d)) return err = d.string() + ": contents differ", false;
+        if (!fs::is_regular_file(d, e) || fs::file_size(s, e) != fs::file_size(d, e)) return err = path_utf8(d) + ": size differs", false;
+        if (precious(rel) && !same_bytes(s, d)) return err = path_utf8(d) + ": contents differ", false;
         return true;
     };
     if (!fs::is_directory(fs::symlink_status(src, ec))) return one(src, dst, src.filename());
     for (auto it = fs::recursive_directory_iterator(src, ec); it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        if (ec) return err = src.string() + ": " + ec.message(), false;
+        if (ec) return err = path_utf8(src) + ": " + ec.message(), false;
         fs::path rel = it->path().lexically_relative(src);
         if (!one(it->path(), dst / rel, src.filename() / rel)) return false;
     }
@@ -294,7 +295,7 @@ bool backup_saves(const std::string &library, const std::string &moving_to, std:
         std::error_code e;
         if (!it->is_directory(e)) continue;
         if (fs::exists(it->path() / "profile", e) || fs::exists(it->path() / "mp4.ini", e))
-            found.push_back({it->path().filename().string(), it->path()});
+            found.push_back({path_utf8(it->path().filename()), it->path()});
     }
     if (found.empty()) return true;
     fs::path desk = desktop_dir();
@@ -302,7 +303,7 @@ bool backup_saves(const std::string &library, const std::string &moving_to, std:
     fs::path out = desk / base;
     for (int n = 2; fs::exists(out, ec); n++) out = desk / (base + " (" + std::to_string(n) + ")");
     fs::create_directories(out, ec);
-    if (ec) return err = out.string() + ": " + ec.message(), false;
+    if (ec) return err = path_utf8(out) + ": " + ec.message(), false;
     std::atomic<int64_t> done{0};
     std::string lines;
     for (auto &g : found) {
@@ -323,10 +324,10 @@ bool backup_saves(const std::string &library, const std::string &moving_to, std:
                     std::error_code e;
                     if (!it->is_regular_file(e)) continue;
                     fs::path d = to / item / it->path().lexically_relative(src);
-                    if (!same_bytes(it->path(), d)) return err = d.string() + ": the copy does not match", false;
+                    if (!same_bytes(it->path(), d)) return err = path_utf8(d) + ": the copy does not match", false;
                 }
-                if (ec) return err = src.string() + ": " + ec.message(), false;
-            } else if (!same_bytes(src, to / item)) return err = (to / item).string() + ": the copy does not match", false;
+                if (ec) return err = path_utf8(src) + ": " + ec.message(), false;
+            } else if (!same_bytes(src, to / item)) return err = path_utf8(to / item) + ": the copy does not match", false;
         }
         lines += "  " + name + "/   (game id " + g.first + ")\n";
     }
@@ -339,8 +340,8 @@ bool backup_saves(const std::string &library, const std::string &moving_to, std:
       << "Each game's folder holds its profile/ (the saves) and mp4.ini (its settings). To put one back, close the game\n"
       << "and copy them into that game's folder in your library (games/<game id>/).\n\n"
       << "You can delete this folder whenever you like.\n";
-    if (!r) return err = (out / "README.txt").string() + ": cannot write", false;
-    dir = out.string();
+    if (!r) return err = path_utf8(out / "README.txt") + ": cannot write", false;
+    dir = path_utf8(out);
     return true;
 }
 
@@ -359,7 +360,7 @@ static bool adopt_item(const fs::path &src, const fs::path &dst, std::string &er
         return !fs::exists(ds) || (fs::is_directory(ds) && fs::is_empty(dst, e));
     };
     if (!free_spot()) return false;
-    fs::path part = dst.parent_path() / (dst.filename().string() + ".adopting");
+    fs::path part = dst.parent_path() / (path_utf8(dst.filename()) + ".adopting");
     fs::remove_all(part, ec);   // what a start cut short left: this name is ours, never the player's
     fs::create_directories(dst.parent_path(), ec);
     std::atomic<int64_t> done{0};
@@ -368,7 +369,7 @@ static bool adopt_item(const fs::path &src, const fs::path &dst, std::string &er
         fs::remove_all(part, ec);
         return false;
     }
-    if (ok && (fs::rename(part, dst, ec), ec)) ok = false, err = dst.string() + ": " + ec.message();
+    if (ok && (fs::rename(part, dst, ec), ec)) ok = false, err = path_utf8(dst) + ": " + ec.message();
     if (!ok) fs::remove_all(part, ec);
     return ok;
 }
@@ -408,7 +409,7 @@ static void rewrite_builds(const fs::path &ini, const std::string &from, const s
         if (key == "build") {
             std::string v = line.substr(eq + 1);
             size_t a = v.find_first_not_of(' ');
-            v = a == std::string::npos ? "" : v.substr(a);
+            v = a == std::string::npos ? "" : saved_path_utf8(v.substr(a));
             if (v == from || v.rfind(from + "/", 0) == 0) line = "build = " + to + v.substr(from.size()), changed = true;
         }
         out << line << "\n";
@@ -425,13 +426,13 @@ static bool write_location(const std::string &to, std::string &err) {
         return true;
     }
     fs::create_directories(def, ec);
-    std::string tmp = file.string() + ".tmp";
+    std::string tmp = path_utf8(file) + ".tmp";
     {
         std::ofstream f(tmp, std::ios::trunc);
         f << to << "\n";
         if (!f) return err = "cannot write " + tmp, false;
     }
-    if (rename(tmp.c_str(), file.string().c_str())) return err = "cannot write " + file.string() + ": " + strerror(errno), false;
+    if (rename(tmp.c_str(), path_utf8(file).c_str())) return err = "cannot write " + path_utf8(file) + ": " + strerror(errno), false;
     return true;
 }
 
@@ -464,17 +465,17 @@ static void move_impl(const std::string &from_in, const std::string &picked, Lib
     std::error_code ec;
     fs::path from = fs::weakly_canonical(from_in, ec);
     fs::path to = library_target(picked);
-    m.from = from.string(), m.to = to.string();
+    m.from = path_utf8(from), m.to = path_utf8(to);
     if (picked.empty()) return fail("No folder was chosen.", "");
     if (to == from) return fail("Your library is already there.", m.to);
-    if (to.string().rfind(from.string() + "/", 0) == 0)
+    if (path_utf8(to).rfind(path_utf8(from) + "/", 0) == 0)
         return fail("That folder is inside your library.", "Pick a folder outside " + m.from + ".");
     const std::set<std::string> &stay = m.everything ? kStayMigration : kStay;
     bool to_default = to == fs::weakly_canonical(default_launcher_home(), ec);
     auto only_tools = [&] {
         std::error_code e;
         for (auto &d : fs::directory_iterator(to, e))
-            if (!kStay.count(d.path().filename().string())) return false;
+            if (!kStay.count(path_utf8(d.path().filename()))) return false;
         return true;
     };
     if (fs::exists(to, ec) && !is_empty_dir(to) && !(to_default && only_tools()))
@@ -482,7 +483,7 @@ static void move_impl(const std::string &from_in, const std::string &picked, Lib
     // what moves
     std::vector<fs::path> items;
     for (auto it = fs::directory_iterator(from, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
-        if (!stay.count(it->path().filename().string())) items.push_back(it->path());
+        if (!stay.count(path_utf8(it->path().filename()))) items.push_back(it->path());
     if (ec && fs::exists(from)) return fail("Your library can't be read.", m.from + ": " + ec.message());
     bool made_to = !fs::exists(to, ec);
     fs::create_directories(to, ec);
@@ -508,16 +509,16 @@ static void move_impl(const std::string &from_in, const std::string &picked, Lib
         if (made_to) fs::remove_all(to, e);
         else
             for (auto &d : fs::directory_iterator(to, e))
-                if (!kStay.count(d.path().filename().string())) fs::remove_all(d.path(), e);
+                if (!kStay.count(path_utf8(d.path().filename()))) fs::remove_all(d.path(), e);
     };
     struct stat a {}, b {};
-    bool same_drive = stat(from.string().c_str(), &a) == 0 && stat(to.string().c_str(), &b) == 0 && a.st_dev == b.st_dev;
+    bool same_drive = stat(path_utf8(from).c_str(), &a) == 0 && stat(path_utf8(to).c_str(), &b) == 0 && a.st_dev == b.st_dev;
     if (same_drive) {
         std::vector<fs::path> moved;
         for (auto &p : items) {
             fs::rename(p, to / p.filename(), ec);
             if (ec) {
-                std::string why = p.string() + ": " + ec.message();
+                std::string why = path_utf8(p) + ": " + ec.message();
                 for (auto &q : moved) fs::rename(to / q.filename(), q, ec);
                 undo_dir();
                 return fail("The library could not be moved.", why);
@@ -586,10 +587,10 @@ static fs::path existing_ancestor(fs::path p) {
 // A process (an older launcher's game, a Prepare) running a program from inside dir, or working in it.
 static bool something_runs_from(const fs::path &dir) {
     std::error_code ec;
-    std::string root = fs::weakly_canonical(dir, ec).string() + "/";
+    std::string root = path_utf8(fs::weakly_canonical(dir, ec)) + "/";
     std::string self = std::to_string(getpid());
     for (auto &e : fs::directory_iterator("/proc", ec)) {
-        std::string pid = e.path().filename().string();
+        std::string pid = path_utf8(e.path().filename());
         if (pid.empty() || !isdigit((unsigned char)pid[0]) || pid == self) continue;
         for (const char *what : {"exe", "cwd"}) {
             char buf[4096];
@@ -609,7 +610,7 @@ Migration plan_migration() {
     if (!fs::is_directory(from, ec) || fs::is_empty(from, ec) || holds_library(to)) return m;
     if (fs::weakly_canonical(from, ec) == fs::weakly_canonical(to, ec)) return m;
     if (fs::exists(to, ec) && !fs::is_empty(to, ec)) return m;   // something else is there: never mixed in
-    m.from = from.string(), m.to = to.string(), m.library = m.from;
+    m.from = path_utf8(from), m.to = path_utf8(to), m.library = m.from;
     {   // "keep it where it is" (keep_library_here): the old place stays, and nobody asks again
         std::ifstream c(from / "library-choice");
         std::string choice;
@@ -623,17 +624,18 @@ Migration plan_migration() {
     std::string moved;
     std::getline(f, moved);
     while (!moved.empty() && strchr(" \t\r\n", moved.back())) moved.pop_back();
+    moved = saved_path_utf8(moved);
     if (!moved.empty() && fs::is_directory(moved, ec)) m.library = moved;
     struct stat a {}, b {};
     fs::path anc = existing_ancestor(to);
-    m.same_drive = stat(from.string().c_str(), &a) == 0 && stat(anc.string().c_str(), &b) == 0 && a.st_dev == b.st_dev;
+    m.same_drive = stat(path_utf8(from).c_str(), &a) == 0 && stat(path_utf8(anc).c_str(), &b) == 0 && a.st_dev == b.st_dev;
     m.busy = something_runs_from(from);
     m.needed = true;
     return m;
 }
 
 bool keep_library_here(const Migration &plan, std::string &err) {
-    std::string file = (fs::path(plan.from) / "library-choice").string(), tmp = file + ".tmp";
+    std::string file = path_utf8(fs::path(plan.from) / "library-choice"), tmp = file + ".tmp";
     {
         std::ofstream f(tmp, std::ios::trunc);
         f << "keep (" << now_text("%Y-%m-%d %H:%M") << "): the library stays here; the launcher does not ask again\n";

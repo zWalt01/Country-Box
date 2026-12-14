@@ -47,6 +47,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "glyphs.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
@@ -113,16 +114,17 @@ static void usage(FILE *to = stderr) {
 static void load_fonts(UiFonts &f, float s) {
     ImGuiIO &io = ImGui::GetIO();
     io.Fonts->Clear();
-    static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x0400, 0x04FF, 0x2010, 0x2027, 0x2190, 0x2193, 0};
-    auto add = [&](float px) {
+    auto add = [&](float px, bool file_names = false) {
         ImFontConfig c;
         c.FontDataOwnedByAtlas = false;
         c.OversampleH = 2;
-        return io.Fonts->AddFontFromMemoryTTF((void *)kRoboto, (int)sizeof kRoboto, px, &c, ranges);
+        ImFont *font = io.Fonts->AddFontFromMemoryTTF((void *)kRoboto, (int)sizeof kRoboto, px, &c, kBaseRanges);
+        if (file_names) glyphs_merge(px, kRoboto, (int)sizeof kRoboto);   // the sizes that show text from files
+        return font;
     };
-    f.body = add(24 * s);
-    f.small = add(19 * s);
-    f.big = add(29 * s);
+    f.body = add(24 * s, true);
+    f.small = add(19 * s, true);
+    f.big = add(29 * s, true);
     f.title = add(40 * s);
     f.logo = add(66 * s);
     io.FontDefault = f.body;
@@ -221,7 +223,8 @@ static int run_hub(Library &lib, int w, int h, bool fullscreen, const std::strin
         int pw, ph;
         SDL_GetWindowSizeInPixels(win, &pw, &ph);
         float s = std::min(pw / 1280.0f, ph / 800.0f);
-        if (fabsf(s - scale) > 0.01f) {
+        bool new_glyphs = glyphs_changed();
+        if (fabsf(s - scale) > 0.01f || new_glyphs) {
             scale = s;
             load_fonts(ui.fonts, s);
             style(s);
