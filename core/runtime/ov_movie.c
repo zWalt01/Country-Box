@@ -160,7 +160,7 @@ static int flush_idle_on(void) {
 #ifdef _WIN32
 #define OPENH264_LIB "openh264.dll"
 #else
-#define OPENH264_LIB "libopenh264.so.8"   // Country-Box: openh264 2.6 (was .so.7, 2.4)
+#define OPENH264_LIB "libopenh264.so.8"   // Country-Box: openh264 2.6/2.7 (was .so.7, 2.4)
 #endif
 static long (*p_create)(ISVCDecoder **);
 static void (*p_destroy)(ISVCDecoder *);
@@ -461,9 +461,7 @@ static void worker(void *arg) {
             unsigned char *fplanes[3] = {0};
             SBufferInfo finfo;
             memset(&finfo, 0, sizeof finfo);
-            // FlushFrame is the sixth slot of openh264's decoder interface (after DecodeFrame2; the compat header omits it)
-            typedef DECODING_STATE (*FlushFrameFn)(ISVCDecoder *, unsigned char **, SBufferInfo *);
-            ((FlushFrameFn const *)*m->dec)[5](m->dec, fplanes, &finfo);
+            (*m->dec)->FlushFrame(m->dec, fplanes, &finfo);
             if (finfo.iBufferStatus == 1 && fplanes[0] && finfo.UsrData.sSystemBuffer.iWidth == fw &&
                 finfo.UsrData.sSystemBuffer.iHeight == fh) {
                 if (m->texture) to_rgba(fplanes[0], fplanes[1], fplanes[2], finfo.UsrData.sSystemBuffer.iStride[0],

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum {
@@ -48,14 +49,17 @@ typedef struct {
 } SBufferInfo;
 
 typedef struct {
+    unsigned int size;
     VIDEO_BITSTREAM_TYPE eVideoBsType;
 } SVideoProperty;
 
 typedef struct {
+    char *pFileNameRestructed;
+    unsigned int uiCpuLoad;
     unsigned char uiTargetDqLayer;
     ERROR_CON_IDC eEcActiveIdc;
+    bool bParseOnly;
     SVideoProperty sVideoProperty;
-    void *sVideoPropertyPad;
 } SDecodingParam;
 
 typedef const struct ISVCDecoderVtbl *ISVCDecoder;
@@ -66,6 +70,7 @@ struct ISVCDecoderVtbl {
     DECODING_STATE (*DecodeFrame)(ISVCDecoder *, const unsigned char *, const int, unsigned char **, int *, int *);
     DECODING_STATE (*DecodeFrameNoDelay)(ISVCDecoder *, const unsigned char *, const int, unsigned char **, SBufferInfo *);
     DECODING_STATE (*DecodeFrame2)(ISVCDecoder *, const unsigned char *, const int, unsigned char **, SBufferInfo *);
+    DECODING_STATE (*FlushFrame)(ISVCDecoder *, unsigned char **, SBufferInfo *);
     DECODING_STATE (*DecodeParser)(ISVCDecoder *, const unsigned char *, const int, void *);
     DECODING_STATE (*DecodeFrameEx)(ISVCDecoder *, const unsigned char *, const int, unsigned char *, const int, int *, int *, int *);
     long (*SetOption)(ISVCDecoder *, int, void *);
