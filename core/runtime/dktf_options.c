@@ -257,7 +257,7 @@ static void row_label(const SettingRow *r, char *out, size_t cap) {
 }
 
 static void step_row(const SettingRow *r, int dir) {
-    if (r->unavailable != SETTING_LITERAL) return;
+    if (r->unavailable != SETTING_LITERAL || settings_inactive(r) != SETTING_LITERAL) return;
     char v[64];
     if (r->kind == SETTING_RANGE) {
         double d = cfg_double(r->cfg) + dir * r->step;
@@ -295,7 +295,7 @@ static void fill_page(Cpu *c, uint64_t movie) {
         invoke_s(c, movie, p, val[i]);
         snprintf(p, sizeof p, "%s.setHighlight", tog[i]);
         invoke_d(c, movie, p, k == g_cursor);
-        int live = r && r->unavailable == SETTING_LITERAL;
+        int live = r && r->unavailable == SETTING_LITERAL && settings_inactive(r) == SETTING_LITERAL;
         snprintf(p, sizeof p, "%s.setArrowLeftEnabled", tog[i]);
         invoke_d(c, movie, p, live);
         snprintf(p, sizeof p, "%s.setArrowRightEnabled", tog[i]);

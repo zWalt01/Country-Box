@@ -485,6 +485,7 @@ static void model_rows(const char *group) {
     for (int i = 0; (r = settings_row(i)); i++) {
         if (strcmp(r->group, group)) continue;
         if (!strcmp(r->key, "video.window_size")) {
+            if (settings_inactive(r) != SETTING_LITERAL) opt_disable_next(settings_inactive(r));
             row_window_size(r);
             continue;
         }

@@ -330,6 +330,7 @@ void rt_parse_trace(void);                         // MP4_TRACE and MP4_BREAK_AT
 void rt_boot_event(const char *what, Cpu *c, const char *detail);   // checkpoint log; "nvn" ends --boot
 void rt_boot(void);
 void rt_breaks_resolve(void);                              // Country-Box: rt_base.c, after ldr_load (MP4_BREAK_AT)
+int dkcr_window_size(uint64_t ret, uint32_t *w, uint32_t *h);   // Country-Box: dkcr_tools.c: MP4_OPERATION_MODE=1440p|2160p
 void dkcr_tools_init(void);                                 // Country-Box: dkcr_tools.c, after ldr_load
 int dktf_tools_frame(uint64_t frame);                       // Country-Box: ov_dktf.c (CB_TF_WARP run, CB_TF_MEASURE); 1 ends the run
 void dktf_tools_init(void);                                 // Country-Box: ov_dktf.c (CB_TF_TRACE), after ldr_load

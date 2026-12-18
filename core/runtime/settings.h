@@ -62,6 +62,8 @@ const char *settings_cfg_default(const char *name);
 const char *settings_value(const SettingRow *r, char *out, size_t cap);
 // The option of a choice row whose public value is v (NULL none); the option in effect.
 const SettingOption *settings_option(const SettingRow *r, const char *v);
+// Not SETTING_LITERAL: the row is greyed out for now, for this reason (the window size outside windowed mode).
+UiTextId settings_inactive(const SettingRow *r);
 const SettingOption *settings_current(const SettingRow *r);
 // Short names for places with little room (the game's own Options rows): the row's label, an option's name (NULL: none
 // shorter than the label).

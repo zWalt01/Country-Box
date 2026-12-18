@@ -10,7 +10,7 @@
 //   MP4_LANG=<Switch language code>   the game's language as given ("ja", "en-GB", "zh-Hant", ...)
 //   MP4_LOCALE=<BCP 47 tag>           else the language for this locale ("pt-BR"), else the system's UI language;
 //                                      a language the game does not ship becomes en-US
-//   MP4_OPERATION_MODE=docked|handheld   operation and performance mode reported to the game (default docked)
+//   MP4_OPERATION_MODE=docked|handheld|1440p|2160p   operation mode and display size reported to the game (default docked)
 //   MP4_ASSUME_FOCUS=1                GetCurrentFocusState always reports in focus, whatever the window says; the
 //                                      window opens without taking focus (gfx_window.c), for scripted runs
 //   CB_SYSTEM_FONT=<file>             one .ttf/.otf/.ttc served for every nn::pl system font type
@@ -47,20 +47,35 @@ static void need(int ok, const char *what) {
 static const char *caller(Cpu *c, char *buf, int n) { return ldr_describe(c->x[30] - 4, buf, n); }
 
 // ==== nn::oe (services.c)
-// MP4_OPERATION_MODE, read once: 1 handheld (OperationMode 0, PerformanceMode Normal 0), 0 docked (1, Boost 1).
-int ov_handheld(void) {
+// MP4_OPERATION_MODE, read once. handheld is the console's handheld mode (OperationMode 0, PerformanceMode Normal 0);
+// docked, 1440p and 2160p are all docked to the game (1, Boost 1) and differ only in the size ov_render_size() gives.
+static const struct {
+    const char *value;
+    int w, h;
+} op_modes[] = {{"docked", 1920, 1080}, {"handheld", 1280, 720}, {"1440p", 2560, 1440}, {"2160p", 3840, 2160}};
+enum { MODE_HANDHELD = 1 };
+
+static int op_mode(void) {
     static volatile int32_t v = -1;
-    int32_t h = v;
-    if (h < 0) {
+    int32_t m = v;
+    if (m < 0) {
         const char *e = cfg_value("MP4_OPERATION_MODE");
-        if (!strcmp(e, "docked")) h = 0;
-        else if (!strcmp(e, "handheld")) h = 1;
-        else rt_fatal("MP4_OPERATION_MODE must be docked or handheld, not '%s'", e);
-        if (plat_atomic_cas(&v, h, -1) == -1)
-            rt_log("oe: operation mode reported to the game: %s", h ? "handheld (performance normal)"
-                                                                  : "docked (performance boost)");
+        for (m = 0; m < (int)(sizeof op_modes / sizeof *op_modes) && strcmp(e, op_modes[m].value); m++) {}
+        if (m == (int)(sizeof op_modes / sizeof *op_modes))
+            rt_fatal("MP4_OPERATION_MODE must be docked, handheld, 1440p or 2160p, not '%s'", e);
+        if (plat_atomic_cas(&v, m, -1) == -1)
+            rt_log("oe: operation mode reported to the game: %s, %dx%d",
+                   m == MODE_HANDHELD ? "handheld (performance normal)" : "docked (performance boost)", op_modes[m].w,
+                   op_modes[m].h);
     }
-    return (int)h;
+    return (int)m;
+}
+
+int ov_handheld(void) { return op_mode() == MODE_HANDHELD; }
+
+void ov_render_size(int *w, int *h) {
+    int m = op_mode();
+    *w = op_modes[m].w, *h = op_modes[m].h;
 }
 
 // The Switch language for a BCP 47 tag; en-US for a language the game does not ship.

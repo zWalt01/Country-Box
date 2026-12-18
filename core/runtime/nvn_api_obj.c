@@ -120,6 +120,7 @@ NVN_API(nvnTextureBuilderSetSize2D) {
     tex_builder_t *b = TB(c);
     b->d.width = (uint32_t)arg_x(c, 1);
     b->d.height = (uint32_t)arg_x(c, 2);
+    dkcr_window_size(c->x[30], &b->d.width, &b->d.height);   // Returns HD at 1440p / 4K: its window textures
     b->d.depth = 1;
 }
 NVN_API(nvnTextureBuilderSetSize3D) {

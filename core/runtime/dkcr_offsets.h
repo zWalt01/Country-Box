@@ -4,7 +4,9 @@
 // per-module counts agree with the metadata), and the field offsets come from the metadata registration's field-offset
 // tables. The 1.0.0 column reproduces every constant this code had before (function starts, field and static offsets). The
 // four class/barrier addresses were read from the code (get_IsInputEnabled, LevelInfoFindByNameHash, the GC write barrier
-// inlined in UIPanelsController.GetAndInitializeChildPanels). Nothing here is game data: addresses and offsets only.
+// inlined in UIPanelsController.GetAndInitializeChildPanels). The screen size and back buffer entries (fn_screen_size and the
+// ones after it) were read from the code the same way; docs/games/DKCRHD.md says how and lists the sites not used.
+// Nothing here is game data: addresses and offsets only.
 #pragma once
 #include <stdint.h>
 
@@ -76,10 +78,26 @@ typedef struct {
     uint32_t game_state_current;   // GameStateProfileData.mCurrentWorldId
     uint32_t game_state_play_time;   // GameStateProfileData.mTotalPlayTime
     uint32_t main_common_data;   // Main.m_CommonData
+    uint64_t fn_screen_size;   // Unity Switch player: fills in the screen's width and height from the operation mode
+    uint64_t fn_create_surface;   // GfxDevice::CreateRenderSurface (vtable +0x408 / +0x410): width in w2, height in w3
+    uint64_t ret_create_surface;   // the return address of its call that makes the 1920x1080 back buffer surface
+    uint64_t ret_window_size[3];   // the return addresses of the three nvnTextureBuilderSetSize2D(1920, 1080) calls for the window
+    uint64_t fn_create_texture;   // UnityCWorldTransManagerAdapter.CreateTexture(int width, int height): the loading screen and tie wipe pictures
+    uint64_t fn_rt_initialize;   // RenderTexture.Initialize(int width, int height, int depth, ...)
+    uint64_t ret_death_texture;   // the return address of its call in TikiDeathTransitionTextureManager.CreateModelsAnimationTexture()
+    uint32_t screen_size_arg;   // the argument index of its width pointer (the height pointer follows)
     int injected_native_self;   // the *_Injected icalls take the native pointer (UnityEngine.Object+0x10), not the managed object
 } DkcrOff;
 
 static const DkcrOff dkcr_off_100 = {
+    .fn_screen_size = 0xf0daacull,
+    .screen_size_arg = 0,
+    .fn_create_texture = 0x28d61b0ull,
+    .fn_rt_initialize = 0x40bb5f0ull,
+    .ret_death_texture = 0x21ab860ull,
+    .fn_create_surface = 0xcf1f70ull,
+    .ret_create_surface = 0xf0bffcull,
+    .ret_window_size = {0xf2dc00ull, 0xf2dc9cull, 0xf2de3cull},
     .off_opt_initialize = 0x294ff90ull,
     .off_opt_act_options = 0x2950190ull,
     .off_opt_act_options_forced = 0x29501b0ull,
@@ -149,6 +167,14 @@ static const DkcrOff dkcr_off_100 = {
 };
 
 static const DkcrOff dkcr_off_110 = {
+    .fn_screen_size = 0x1184fa4ull,
+    .screen_size_arg = 1,
+    .fn_create_texture = 0x2d704e0ull,
+    .fn_rt_initialize = 0x5015b60ull,
+    .ret_death_texture = 0x25ebb10ull,
+    .fn_create_surface = 0xf6d644ull,
+    .ret_create_surface = 0x119d674ull,
+    .ret_window_size = {0x11c2b8cull, 0x11c2c24ull, 0x11c2dc4ull},
     .off_opt_initialize = 0x2e1ca30ull,
     .off_opt_act_options = 0x2e1cc30ull,
     .off_opt_act_options_forced = 0x2e1cc50ull,

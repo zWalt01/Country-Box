@@ -33,12 +33,13 @@ static const SettingOption o_window_size[] = {
     LIT("1600x900", "1600x900", "1600 × 900"), LIT("1920x1080", "1920x1080", "1920 × 1080"), LIT("2560x1440", "2560x1440", "2560 × 1440"),
     LIT("3200x1800", "3200x1800", "3200 × 1800"), LIT("3840x2160", "3840x2160", "3840 × 2160"),
 };
-// The console's own two resolutions: the game draws 1920x1080 docked and 1280x720 handheld (ov_system.c reports
+// The console's own two resolutions, then two above them that only a PC has. the game draws 1920x1080 docked and 1280x720 handheld (ov_system.c reports
 // the operation mode; Unity sizes its framebuffer from it). Measured on level 13 (2026-11-11): handheld gives a 1280x720
 // picture with the same framing, HUD layout and detail, FSR 1 upscales it. The Steam Deck takes 720p: its 1280x800
 // panel shows it 1:1 (docked would be scaled down).
 static const SettingOption o_render_res[] = {
-    OPT("1920x1080", "docked", UI_SET_RES_1080), OPT("1280x720", "handheld", UI_SET_RES_720),
+    OPT("1280x720", "handheld", UI_SET_RES_720), OPT("1920x1080", "docked", UI_SET_RES_1080),
+    OPT("2560x1440", "1440p", UI_SET_RES_1440), OPT("3840x2160", "2160p", UI_SET_RES_2160),
 };
 static const SettingOption o_render_scale[] = {
     LIT("100", "game", "100 %"),
@@ -84,9 +85,9 @@ enum { R = SETTINGS_GAME_DKCR, TF = SETTINGS_GAME_DKCTF, ALL = SETTINGS_GAME_ALL
 
 // Table order is page order. The kind macros leave label and desc to the two fields after them.
 static SettingRow rows[] = {
+    {"video.render_resolution", "MP4_OPERATION_MODE", "video", ALL, CHOICE(o_render_res), "1920x1080", "1280x720", "1280x720", NA},
     {"video.display_mode", "MP4_FULLSCREEN", "video", ALL, CHOICE(o_display_mode), "windowed", "borderless", "borderless", NA},
     {"video.window_size", "MP4_WINDOW_SIZE", "video", ALL, CHOICE(o_window_size), "1920x1080", "1280x800", "1280x800", NA},
-    {"video.render_resolution", "MP4_OPERATION_MODE", "video", ALL, CHOICE(o_render_res), "1920x1080", "1280x720", "1280x720", NA},
     {"video.render_scale", "MP4_RENDER_SCALE", "video", R, CHOICE(o_render_scale), "100", NULL, NULL, UI_SET_NA_RENDER_SCALE},
     {"video.upscaler", "MP4_UPSCALER", "video", ALL, CHOICE(o_upscaler), "fsr", NULL, NULL, NA},
     {"video.sharpness", "MP4_SHARPNESS", "video", ALL, RANGE(0, 100, 5, "%"), "80", NULL, NULL, NA},
@@ -107,8 +108,8 @@ static SettingRow rows[] = {
 
 // label and desc per row, in table order (kept apart so the table above stays one line per row)
 static const UiTextId row_text[][2] = {
-    {UI_SET_DISPLAY_MODE, UI_SET_DISPLAY_MODE_DESC}, {UI_MENU_WINDOW_SIZE, UI_SET_WINDOW_SIZE_DESC},
-    {UI_SET_RENDER_RES, UI_SET_RENDER_RES_DESC}, {UI_MENU_RENDER_SCALE, UI_SET_RENDER_SCALE_DESC},
+    {UI_SET_RENDER_RES, UI_SET_RENDER_RES_DESC}, {UI_SET_DISPLAY_MODE, UI_SET_DISPLAY_MODE_DESC},
+    {UI_MENU_WINDOW_SIZE, UI_SET_WINDOW_SIZE_DESC}, {UI_MENU_RENDER_SCALE, UI_SET_RENDER_SCALE_DESC},
     {UI_MENU_UPSCALER, UI_SET_UPSCALER_DESC}, {UI_MENU_SHARPNESS, UI_SET_SHARPNESS_DESC},
     {UI_MENU_ASPECT, UI_MENU_ASPECT_DESC}, {UI_MENU_ASPECT, UI_MENU_ASPECT_DESC},
     {UI_MENU_ANISOTROPY, UI_MENU_ANISOTROPY_DESC},
@@ -128,7 +129,8 @@ _Static_assert(sizeof row_text / sizeof *row_text == sizeof rows / sizeof *rows,
 static const struct { const char *key, *text; } shorts[] = {
     {"video.display_mode", "MODE"}, {"video.display_mode=windowed", "WIN"}, {"video.display_mode=borderless", "FULL"},
     {"video.window_size", "WINDOW"}, {"video.render_resolution", "RENDER"}, {"video.render_resolution=1920x1080", "1080P"},
-    {"video.render_resolution=1280x720", "720P"}, {"video.render_scale", "3D SCALE"}, {"video.upscaler", "SCALING"},
+    {"video.render_resolution=1280x720", "720P"}, {"video.render_resolution=2560x1440", "1440P"},
+    {"video.render_resolution=3840x2160", "4K"}, {"video.render_scale", "3D SCALE"}, {"video.upscaler", "SCALING"},
     {"video.upscaler=fsr", "FSR 1"}, {"video.upscaler=bilinear", "BASIC"}, {"video.sharpness", "SHARPEN"},
     {"video.aspect", "SHAPE"}, {"video.aspect=fit", "BARS"}, {"video.aspect=stretch", "FILL"}, {"video.aspect=native", "16:10"},
     {"video.anisotropy", "TEXTURES"}, {"video.anisotropy=game", "GAME"}, {"video.vsync", "VSYNC"},
@@ -279,6 +281,11 @@ const char *settings_cfg_default(const char *name) {
         return o && o->stored ? o->stored : NULL;
     }
     return NULL;
+}
+
+UiTextId settings_inactive(const SettingRow *r) {
+    if (strcmp(r->key, "video.window_size")) return SETTING_LITERAL;
+    return cfg_bool("MP4_FULLSCREEN") ? UI_SET_NA_WINDOW_SIZE : SETTING_LITERAL;
 }
 
 const SettingOption *settings_current(const SettingRow *r) {

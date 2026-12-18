@@ -1099,7 +1099,9 @@ static void probe_dkcr(void) {
     CHECK(!memcmp(id1, id2, 16) && memcmp(id1, zero, 16), "GetPseudoDeviceId is not one fixed non-zero id");
     int32_t w = 0, h = 0;
     CALL("oe.GetDefaultDisplayResolution", U(&w), U(&h));
-    CHECK(ov_handheld() ? w == 1280 && h == 720 : w == 1920 && h == 1080, "default display resolution %dx%d", w, h);
+    int rw, rh;
+    ov_render_size(&rw, &rh);
+    CHECK(w == rw && h == rh, "default display resolution %dx%d", w, h);
     uint64_t ev = U(guest_alloc(0x100));
     CALL("oe.GetDefaultDisplayResolutionChangeEvent", ev);
     CHECK(event_works(ev, 0), "the display resolution change event does not work as a manual-clear system event");

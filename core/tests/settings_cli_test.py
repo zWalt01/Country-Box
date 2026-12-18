@@ -67,6 +67,15 @@ def main():
           'refresh: 60 available, 90 and variable unavailable with a reason')
     check(r['video.display_mode']['default'] == 'windowed' and r['video.window_size']['default'] == '1920x1080',
           'PC defaults: windowed, 1920x1080')
+    check(next(iter(r)) == 'video.render_resolution', 'render resolution is the first row')
+    check(r['video.render_resolution']['default'] == '1920x1080', 'docked is still the PC default')
+    res = [o['value'] for o in r['video.render_resolution']['options']]
+    check(res == ['1280x720', '1920x1080', '2560x1440', '3840x2160'], f'render resolutions: {res}')
+    for value, stored in (('2560x1440', '1440p'), ('3840x2160', '2160p')):
+        code, out, _ = run(exe, ini, '--settings-set', f'video.render_resolution={value}')
+        check(code == 0 and out and out['ok'] and f'operation_mode = {stored}' in open(ini).read(),
+              f'render resolution {value} is stored as {stored}')
+    run(exe, ini, '--settings-set', 'video.render_resolution=default')
 
     code, out, _ = run(exe, ini, '--settings-set', 'video.display_mode=borderless', 'video.sharpness=40',
                        'video.upscaler=bilinear')

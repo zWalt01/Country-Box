@@ -24,13 +24,16 @@ static void ov_get_performance_config(Cpu *c) {
     ret_x(c, ov_oe_perf_config[mode]);
 }
 
-// void GetDefaultDisplayResolution(int *width, int *height): the console's output size, 1080p docked and 720p handheld
-// (MP4_OPERATION_MODE); the game sizes its swapchain from it.
+// void GetDefaultDisplayResolution(int *width, int *height): the console's output size, 1080p docked and 720p handheld,
+// or the PC's 1440p / 2160p (MP4_OPERATION_MODE); a game that sizes its swapchain from it draws at that size.
 static void ov_default_display_resolution(Cpu *c) {
     int32_t *w = arg_p(c, 0), *h = arg_p(c, 1);
-    int handheld = ov_handheld();
-    if (w) *w = handheld ? 1280 : 1920;
-    if (h) *h = handheld ? 720 : 1080;
+    int rw, rh;
+    ov_render_size(&rw, &rh);
+    static int logged;
+    if (!logged++) rt_log("oe: GetDefaultDisplayResolution answers %dx%d", rw, rh);
+    if (w) *w = rw;
+    if (h) *h = rh;
 }
 
 // void GetDefaultDisplayResolutionChangeEvent(os::SystemEvent *event): the event the applet manager signals when the
