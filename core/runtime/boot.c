@@ -8,7 +8,7 @@
 // --boot ends at the first nvnBootstrapLoader call:
 //   nvnBootstrapLoader     Country-Box, Donkey Kong Country Returns HD 1.0.0: called from main+0xf0a1e4, the only bl to
 //                          its PLT stub (main+0x1c93220), after every module's constructor flag reads 2; logs the run
-//                          statistics, exits 0. Tropical Freeze 1.0.0: from main+0x4eb0c, the only bl to its PLT stub
+//                          statistics, exits 0. Tropical Freeze 1.0.0: from main+0x4eb0c (NVNManaged::CDevice::Init), the only bl to its PLT stub
 //                          (main+0xb926f0)
 // The SetFocusHandlingMode checkpoint (ov_system.c) fires on the way: Returns HD imports it, but its only caller
 // (main+0x18a4b80) reaches the PLT stub by a tail branch, so the return address is that wrapper's caller and is not
@@ -63,7 +63,7 @@ static const GameBoot games[] = {
     {0x01009D901BC56000ull, 100, 0xf0a1e8ull, {{"main", 310}, {"subsdk0", 45}, {"sdk", 94}}, {55, 15}, 0, 0},    // Returns HD 1.0.0
     {0x0100C1F0051B6000ull, 100, 0x4eb10ull, {{"main", 217}, {"subsdk0", 45}, {"sdk", 105}}, {53, 105}, 1, 1},    // Tropical Freeze 1.0.0
     // Tropical Freeze 1.0.2 (update v131072; only main and main.npdm differ from 1.0.0): the first nvnBootstrapLoader call and
-    // main's init_array size are the same as in 1.0.0 (measured on both mains: the bl at main+0x4eb0c reaches the PLT stub
+    // main's init_array size are the same as in 1.0.0 (measured on both mains: the bl at main+0x4eb0c, in NVNManaged::CDevice::Init, reaches the PLT stub
     // of nvnBootstrapLoader, DT_INIT_ARRAYSZ / 8 = 217); subsdk0, sdk and the NVN version are the 1.0.0 files', not re-measured.
     {0x0100C1F0051B6000ull, 102, 0x4eb10ull, {{"main", 217}, {"subsdk0", 45}, {"sdk", 105}}, {53, 105}, 1, 1},
     // Returns HD 1.1.0 (update v65536; all five ExeFS files differ from 1.0.0, but sdk and subsdk0 differ in 11 and 7 words

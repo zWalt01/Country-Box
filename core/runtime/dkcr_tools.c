@@ -30,7 +30,8 @@
 #define OFF_LOAD_SCENE_TIE_WIPE (dkcr_off()->off_load_scene_tie_wipe)   // SceneLoader.LoadSceneTieWipe(ETransitionType)
 #define OFF_MAP_LAUNCH_LEVEL (dkcr_off()->off_map_launch_level)      // CMapManager.LaunchLevel(IScriptObject areaNodeId, ERestartMode)
 // Summary.LevelSummaryUIController.Activate: the LEVEL CLEAR / WORLD CLEAR screen. Not LevelSummaryController.
-// StartLevelSummary, which the Super Guide ending never calls (MP4_BREAK_AT on 1-3: Activate once, from main+0x2979ae0).
+// StartLevelSummary, which the Super Guide ending never calls (MP4_BREAK_AT on 1-3: Activate once, from
+// InGameHudEOLPanelAdapter.ActivateEOLHUD, main+0x2979ae0).
 #define OFF_START_LEVEL_SUMMARY (dkcr_off()->off_start_level_summary)
 #define OFF_CANT_BE_KILLED (dkcr_off()->off_cant_be_killed)        // UnityToolbox.CheatsData.get_PlayerCantBeKilled()
 // The two metadata slots are read from the lifted code (the ADRP pages it computes): Cpp2IL's ISIL dump prints an

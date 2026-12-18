@@ -1,5 +1,7 @@
 # Tropical Freeze 1.0.0: theboy181's 120fps timing sites. Both instructions
 # construct the high half of the float step; the following MOVK supplies the low half.
 set dkctf120 CB_DKCTF_120 0
+# CGameArchitectureSupport::Update(), +0x70
 site dkctf120 main 1b5774 52a79108 52a78108
+# CPhysicsWorld::CPhysicsWorld(NPhysicsTypes::EPlaybackState), +0x14
 site dkctf120 main 68fd0c 52a79108 52a78108

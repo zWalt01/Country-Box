@@ -11,7 +11,7 @@
 #include "host.h"
 
 typedef struct {
-    uint64_t off_opt_initialize;
+    uint64_t off_opt_initialize;   // OptionsUIController.Initialize()
     uint64_t off_opt_act_options;   // OptionsUIController.ActivateOptionsPanel()
     uint64_t off_opt_act_options_forced;   // OptionsUIController.ActivateOptionsPanelForced()
     uint64_t off_adapter_act_options;   // IslandHUDOptionsScreenUnityAdapter.ActivateOptionsPanel() (map)
@@ -56,14 +56,14 @@ typedef struct {
     uint64_t off_opt_act_pairing;   // OptionsUIController.ActivatePairingPanel() (the Controls plank)
     uint64_t fn_array_new;   // Array.CreateInstance(Type, int)
     uint64_t fn_array_copy;   // Array.Copy(Array, Array, int)
-    uint64_t gc_barrier_on;
-    uint64_t gc_cards;
+    uint64_t gc_barrier_on;   // data, no symbol: the GC write barrier flag (dkcr_options.c)
+    uint64_t gc_cards;   // data, no symbol: the GC card table (dkcr_options.c)
     uint64_t off_nav_deactivate_panel;   // UINavPanel.DeactivatePanel()
     uint64_t off_nav_deactivate;   // UINavPanel.Deactivate()
     uint64_t off_panels_deactivate;   // UIPanelsController.DeactivatePanel(bool, int)
     uint64_t off_load_scene_tie_wipe;   // SceneLoader.LoadSceneTieWipe(ETransitionType)
     uint64_t off_map_launch_level;   // CMapManager.LaunchLevel(IScriptObject areaNodeId, ERestartMode)
-    uint64_t off_start_level_summary;
+    uint64_t off_start_level_summary;   // LevelSummaryUIController.Activate() (the LEVEL CLEAR / WORLD CLEAR screen)
     uint64_t off_cant_be_killed;   // UnityToolbox.CheatsData.get_PlayerCantBeKilled()
     uint64_t off_globals_class;   // metadata slot: Il2CppClass* of dk3ds.Globals (CGameStateSetDesiredWorldId)
     uint64_t off_main_class;   // metadata slot: Il2CppClass* of dk3ds.Main (LevelInfoFindByNameHash)

@@ -37,7 +37,7 @@ typedef struct {
     uint64_t script_msg;   // CStateManagerObject::HandleScriptMsg
     uint64_t timer_think;   // CTimerGOC::Think
     uint64_t timer_seq_think;   // CTimerSequenceGOC::Think
-    uint64_t cine_cam;   // CCinematicCamera behaviour
+    uint64_t cine_cam;   // CCinematicCamera::CCinematicCameraBehavior::Update
     uint64_t anim_cam;   // CAnimatedCameraBehavior::Update
 } DktfOff;
 

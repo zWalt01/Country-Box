@@ -332,7 +332,8 @@ static int tf_movie_skip_hook(Cpu *c, void *arg) {
 
 #ifdef _WIN32
 // CStreamedGameFile (main+0x62de24 constructor): Retro's GameFramework constructor enqueues an asynchronous file read
-// request (main+0x28828) BEFORE allocating its chunk vector (this+0x80) at main+0x62e0ac. On fast PC RomFS mapping,
+// request (NFileSystem::get_file_size_async, main+0x28828) BEFORE allocating its chunk vector (this+0x80) at
+// main+0x62e0ac. On fast PC RomFS mapping,
 // the asynchronous file I/O thread runs the completion callback CStreamedGameFile::StaticInit (main+0x62e470)
 // immediately, while the main thread's constructor has not yet populated this+0x80. StaticInit then loops calling
 // RequestFillUnusedChunk (main+0x62dad4), which dereferences this+0x80 (mChunks), causing an access violation.
@@ -422,6 +423,7 @@ void dktf_tools_init(void) {
     for (int k = 0; k < ldr_count(); k++)
         if (!strcmp(ldr_module(k)->name, "main")) {
             uint64_t m = ldr_module(k)->base;
+            // CStreamedGameFile::StaticInit, RequestFillUnusedChunk and ~CStreamedGameFile
             rt_entry_hook_set(m + 0x62e470, tf_streamed_file_init_hook, NULL);
             rt_entry_hook_set(m + 0x62dad4, tf_streamed_file_fill_chunk_hook, NULL);
             rt_entry_hook_set(m + 0x62e4c8, tf_streamed_file_fini_hook, NULL);
