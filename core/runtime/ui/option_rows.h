@@ -3,7 +3,10 @@
 // Settings pages in two panes (ui/option_rows.cpp): option rows on the left, the selected (controller) or hovered (mouse)
 // row's description on the right. Each row shows a setting of the cfg table (cfg.h) and changes it through cfg_set.
 // A or Enter steps a choice forward. A click on a stepper's option box steps that half (left back, right on); a click
-// on a toggle or a button still uses the whole row. Left and right step it. A row marks the default value, says
+// on a toggle or a button still uses the whole row. Left and right step it.
+// Country-Box: a choice with three or more values (opt_choice / opt_choice_list) is a drop-down instead of a stepper: A,
+// Enter or a click opens the list under the option box, up / down and A (or a click) pick, B / Esc close it. Toggles,
+// two-value choices and sliders (the volume among them) keep their arrows. A row marks the default value, says
 // "after restart" when the setting is read at start, and is greyed out with a note when an environment variable fixes it.
 //
 //   opt_begin("##screen", scale);
@@ -62,6 +65,11 @@ bool opt_slider(const char *key, UiTextId label, float lo, float hi, UiTextId de
 void opt_bind_header(UiTextId c0, UiTextId c1, UiTextId c2);
 int opt_bind_row(const char *key, const char *label, UiTextId desc, const char *const cells[3], const bool enabled[3],
                  const char *note = nullptr);
+
+// Country-Box: true while a drop-down list is open, and for the frame after it closed (ImGui closes it on B / Esc before
+// the menu lays out, so the menu would take that same press as its own "close"). The menu leaves B / Esc and L / R (the
+// tabs) alone while this is true.
+bool opt_popup_open(void);
 
 // mp4.ini is written a moment after the last change (a held slider would rewrite it every frame) and when the menu
 // closes. opt_save_tick: on every frame the menu lays out; force: write now if anything is pending. 1 while a write is

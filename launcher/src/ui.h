@@ -167,6 +167,10 @@ private:
     std::string arrow_key_;
     int arrow_dir_ = 0;
     float arrow_at_ = -1000;
+    // A settings drop-down list (three or more options) was open on this frame. Dear ImGui closes it on B / Esc before the
+    // frame starts, so the hub takes this and the frame after as "that press was the list's".
+    int dd_frame_ = -100;
+    bool dd_open() const { return ImGui::GetFrameCount() - dd_frame_ <= 1; }
     // update
     std::unique_ptr<UpdateChecker> checker_;
     std::unique_ptr<UpdateJob> update_;

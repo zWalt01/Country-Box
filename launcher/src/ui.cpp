@@ -213,7 +213,7 @@ void Ui::frame(float scale, float t) {
     }
     // B / Escape goes back
     bool back = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
-    if (back) {
+    if (back && !dd_open()) {   // (B / Esc that closed a drop-down list was that list's)
         if (flow_ == Flow::Moving) {}   // a move is not cancelled halfway; Done closes it
         else if (flow_ == Flow::Choose) migration_choice("later");
         else if (flow_ == Flow::Browse && migrate_pick_) migrate_pick_ = browse_library_ = false, flow_ = Flow::Choose, request_focus();
@@ -225,7 +225,7 @@ void Ui::frame(float scale, float t) {
         else if (tab_ != Tab::Games) set_tab(Tab::Games);
         else if (!lib_.any_running()) flow_ = Flow::QuitAsk, request_focus();   // B on the Games tab: ask first
     }
-    if (flow_ == Flow::None) {
+    if (flow_ == Flow::None && !dd_open()) {
         int dir = (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false)) -
                   (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false));
         if (dir) set_tab((Tab)(((int)tab_ + dir + 3) % 3));
@@ -1646,6 +1646,59 @@ bool Ui::step_setting(const Json &row, int dir) {
     return false;
 }
 
+// BEGIN drop-down (a settings row with three or more available options opens a list under its option box)
+// The open list of one such row. Lines are the row's options: the value in effect is yellow and takes the cursor first,
+// an option that is not available yet is greyed out and cannot be picked. Returns true and sets *pick when a line was
+// picked (A, Enter or a click; that closes the list). B, Esc and a click outside close it without a pick (Dear ImGui).
+// The list is as wide as the box or its longest line, eight lines tall at the most and then scrolls, and takes the
+// larger side of the box on a short window.
+static bool dropdown_list(ImGuiID pid, const ImRect &bb, const Json &opts, const std::string &cur, float s, std::string *pick) {
+    const ImGuiStyle &st = ImGui::GetStyle();
+    float ih = 46 * s, gap = 4 * s, wpad = 8 * s, side = 14 * s, widest = 0;
+    for (size_t k = 0; k < opts.size(); k++) widest = std::max(widest, ImGui::CalcTextSize(opts[k]["label"].s().c_str()).x);
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    float minw = std::min(std::max(bb.GetWidth(), widest + 4 * side), screen.x * 0.9f);
+    float maxh = std::min((ih + gap) * 8 - gap + 2 * wpad, screen.y * 0.7f);
+    float room = std::max(screen.y - bb.Max.y, bb.Min.y) - 12 * s;
+    maxh = std::min(maxh, std::max(room, (ih + gap) * 3 - gap + 2 * wpad));
+    (void)st;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, V(side, 4 * s));   // the list's side padding (BeginComboPopup takes it)
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, V(side, wpad));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14 * s);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.5f * s);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, IM_COL32(8, 26, 16, 250));
+    ImGui::PushStyleColor(ImGuiCol_Border, kPanelEdge);
+    ImGui::SetNextWindowSizeConstraints(V(minw, 0), V(FLT_MAX, maxh));
+    bool open = ImGui::BeginComboPopup(pid, bb, ImGuiComboFlags_PopupAlignLeft);   // as ImGui::BeginCombo opens its list
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(4);
+    if (!open) return false;
+    bool picked = false;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, V(side, gap));
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, V(0.5f, 0.5f));   // centered, as the value in the box is
+    ImGui::PushStyleColor(ImGuiCol_Header, alpha(art::kBanana, 0.18f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, IM_COL32(255, 255, 255, 30));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, alpha(art::kBanana, 0.32f));
+    for (size_t k = 0; k < opts.size(); k++) {
+        const Json &o = opts[k];
+        bool avail = o["unavailable"].is_null(), sel = o["value"].s() == cur;
+        ImGui::PushID((int)k);
+        ImGui::PushStyleColor(ImGuiCol_Text, !avail ? art::kMuted : sel ? art::kBanana : art::kCream);
+        bool hit = ImGui::Selectable(o["label"].s().c_str(), sel, avail ? 0 : ImGuiSelectableFlags_Disabled, V(0, ih));
+        ImGui::PopStyleColor();
+        if (sel) ImGui::SetItemDefaultFocus();   // the cursor starts on the value in effect (and the list scrolls to it)
+        if (ImGui::IsItemFocused() && nav_visible())
+            ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), art::kBanana, 8 * s, 0, 2.5f * s);
+        if (hit && avail) *pick = o["value"].s(), picked = true;
+        ImGui::PopID();
+    }
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(2);
+    ImGui::EndCombo();
+    return picked;
+}
+// END drop-down
+
 void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
     float W = mx.x - mn.x, pw = std::min(1100 * s_, W - 80 * s_);
     ImVec2 pmn((mn.x + mx.x - pw) * 0.5f, mn.y), pmx(pmn.x + pw, mx.y - 14 * s_);
@@ -1676,8 +1729,8 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
     float gw = 0;
     for (size_t i = 0; i < groups.size(); i++) gw += text_size(fonts.body, groups[i]["label"].s()).x + 50 * s_ + 12 * s_;
     float qx = pmx.x - pad - gw + 12 * s_;
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadL2, false)) group_ = (group_ + (int)groups.size() - 1) % (int)groups.size();
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadR2, false)) group_ = (group_ + 1) % (int)groups.size();
+    if (!dd_open() && ImGui::IsKeyPressed(ImGuiKey_GamepadL2, false)) group_ = (group_ + (int)groups.size() - 1) % (int)groups.size();
+    if (!dd_open() && ImGui::IsKeyPressed(ImGuiKey_GamepadR2, false)) group_ = (group_ + 1) % (int)groups.size();
     for (size_t i = 0; i < groups.size(); i++) {
         std::string label = groups[i]["label"].s(), id = "##grp" + std::to_string(i);
         float w = text_size(fonts.body, label).x + 50 * s_;
@@ -1702,6 +1755,12 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
         bool foc = ImGui::IsItemFocused(), hov = ImGui::IsItemHovered();
         bool locked = !row["unavailable"].is_null() || row["set_by_env"].truthy();
         bool range = row["type"].s() == "range";
+        // three or more available options: a drop-down in place of the arrows (sliders, on / off and two-option rows keep them)
+        int n_avail = 0;
+        for (size_t k = 0; !range && k < row["options"].size(); k++) n_avail += row["options"][k]["unavailable"].is_null();
+        bool dd = !range && !locked && n_avail >= 3;
+        const ImGuiID pid = ImGui::GetID(("##dd" + row["key"].s()).c_str());
+        bool pop = dd && ImGui::IsPopupOpen(pid, ImGuiPopupFlags_None);
         ImVec2 v0(p.x + rw - vw - 14 * s_, p.y + 9 * s_), v1(p.x + rw - 14 * s_, p.y + rh - 9 * s_);
         // Apply the change before this row is drawn, then keep drawing the rows under it and the description.
         // Returning here used to present the page half-built (everything below this row missing), which flashed
@@ -1713,7 +1772,9 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
             for (ImGuiKey k : left) ImGui::SetKeyOwner(k, iid), dir -= ImGui::IsKeyPressed(k, ImGuiInputFlags_Repeat, iid);
             for (ImGuiKey k : right) ImGui::SetKeyOwner(k, iid), dir += ImGui::IsKeyPressed(k, ImGuiInputFlags_Repeat, iid);
         }
-        if (pressed) {
+        if (pressed && dd) {   // A, Enter or a click anywhere on the row opens the list
+            if (!pop) ImGui::OpenPopupEx(pid, ImGuiPopupFlags_None), pop = true;
+        } else if (pressed) {
             float mx_ = ImGui::GetIO().MousePos.x, my_ = ImGui::GetIO().MousePos.y;
             bool by_mouse = ImGui::IsMouseReleased(0);
             // The black box is the option, not the row. Its left half steps back and its right half steps
@@ -1741,8 +1802,8 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
             }
         }
         ImDrawList *dl = ImGui::GetWindowDrawList();
-        if (foc || hov) focused = &row;
-        if ((foc && nav_visible()) || hov) {
+        if (foc || hov || pop) focused = &row;
+        if ((foc && nav_visible()) || hov || pop) {
             dl->AddRectFilled(p, V(p.x + rw, p.y + rh), IM_COL32(246, 201, 69, 40), 12 * s_);
             dl->AddRect(p, V(p.x + rw, p.y + rh), art::kBanana, 12 * s_, 0, 3 * s_);
         } else if (i % 2 == 0) dl->AddRectFilled(p, V(p.x + rw, p.y + rh), IM_COL32(255, 255, 255, 8), 12 * s_);
@@ -1816,8 +1877,21 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
                 art::triangle(dl, V(x, vcy), 9 * s_ * (1.f + 0.1f * hot), side,
                               hot > 0 ? mix(rest, kArrowOrange, hot) : rest);
             };
-            arrow(-1, v0.x + 18 * s_);
-            arrow(1, v1.x - 18 * s_);
+            if (dd) {   // one chevron: down while the list is shut, up while it is open
+                ImU32 cc = (foc || hov || pop) ? art::kBanana : alpha(art::kCream, 0.6f);
+                float cx = v1.x - 18 * s_, r = 9 * s_;
+                if (pop) dl->AddTriangleFilled(V(cx - r, vcy + r * 0.6f), V(cx, vcy - r * 0.7f), V(cx + r, vcy + r * 0.6f), cc);
+                else art::triangle(dl, V(cx, vcy), r, 2, cc);
+            } else {
+                arrow(-1, v0.x + 18 * s_);
+                arrow(1, v1.x - 18 * s_);
+            }
+        }
+        if (pop) {
+            dd_frame_ = ImGui::GetFrameCount();
+            std::string pick, key = row["key"].s();
+            if (dropdown_list(pid, ImRect(v0, v1), row["options"], row["value"].s(), s_, &pick) && pick != row["value"].s())
+                set_setting(key, pick);
         }
         ImGui::SetCursorScreenPos(V(p.x, p.y + rh + 4 * s_));
     }

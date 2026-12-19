@@ -1,6 +1,7 @@
 // From fe3h-pc-recomp runtime/ui/option_rows.cpp @ 47ef99126793dbd13e4a475feb910a13ef6639b8 (MIT, Copyright (c) 2026 Jeff Aigner), copied with fe3h renamed to mp4 only.
 // From totk-pc-recomp runtime/ui/option_rows.cpp @ c944f9f94520874f2a669add30dd08d29ee9f7b5 (MIT, Copyright (c) 2026 Valiantsin Dzerakh), copied with totk renamed to fe3h only. Country-Box: the "default" mark follows this machine's default (cfg_default).
 // Two-pane settings pages (option_rows.h): rows on the left, the selected or hovered row's description on the right.
+// Country-Box: a choice of three or more values is a drop-down (dropdown_list below) instead of a left / right stepper.
 //
 // Adapted from SavageWindRecomp's runtime/ui/option_rows.mm (https://github.com/Revivedx/SavageWindRecomp @
 // 575ad88e02f9a89a9a885d90039d48af33c982f4, MIT, Copyright (c) 2026 Revivedx and the Savage Wind Recomp contributors,
@@ -45,6 +46,7 @@ static char g_row_extra[512];            // the row being drawn's
 static char g_pulse_key[64];             // the row whose arrow is pulsing
 static int g_pulse_dir;                  // -1 left, +1 right
 static double g_pulse_at = -1000;
+static int g_dd_stamp = -100;            // the last frame a drop-down list was open (opt_popup_open)
 
 // The description pane: this frame's hovered and selected rows, the page's first row, and the last one shown.
 struct Desc { char text[512]; };
@@ -143,6 +145,14 @@ void opt_end(void) {
     ImGui::PopID();
 }
 
+// The values of a drop-down row (a choice of three or more): one name per value, the one in effect and the default
+// (-1: none), and where the pick goes (the index chosen this frame, else left at -1).
+struct DropView {
+    const char *const *names;
+    int n, cur, def;
+    int *pick;
+};
+
 // What a row shows besides its label.
 struct RowView {
     const char *value;   // right side; "" for none
@@ -151,7 +161,68 @@ struct RowView {
     bool open_left;      // false: that way is the end, the arrow is grey
     bool open_right;
     const char *note;    // under the value instead of the "default" mark; NULL for none
+    const DropView *dd = nullptr;   // a drop-down: a chevron in place of the arrows, the list opens under the box
 };
+
+// The open list of a drop-down row: under the option box bb (over it when there is no room below), as wide as the box
+// or the longest name, at most eight lines tall and then scrolling. The value in effect is gold and takes the cursor
+// first; the default carries the "default" mark. A line picked (A, Enter or a click) goes to *d.pick and closes the
+// list; B, Esc and a click outside close it without a pick (ImGui does that).
+static void dropdown_list(ImGuiID pid, const ImRect &bb, const DropView &d) {
+    const ImGuiStyle &st = ImGui::GetStyle();
+    ImFont *font = ImGui::GetFont();
+    float fs = ImGui::GetFontSize(), small = fs * 0.72f;
+    float ih = floorf(fs * 1.8f), gap = 3 * g_scale, wpad = 8 * g_scale, side = 12 * g_scale;
+    const char *mark = menu_text(UI_MENU_DEFAULT_MARK);
+    float widest = 0, markw = font->CalcTextSizeA(small, FLT_MAX, 0, mark).x;
+    for (int i = 0; i < d.n; i++) widest = fmaxf(widest, ImGui::CalcTextSize(d.names[i]).x);
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    // (centered names stay clear of the "default" mark at the right: room for it on both sides)
+    float minw = fmaxf(bb.GetWidth(), widest + (d.def >= 0 ? 2 * (markw + 2 * side) : 0) + 2 * st.FramePadding.x + side);
+    minw = fminf(minw, screen.x * 0.9f);
+    float maxh = fminf((ih + gap) * 8 - gap + 2 * wpad, screen.y * 0.7f);
+    // On a short window the list takes the larger side of the box (ImGui puts it below, else above) rather than being
+    // pushed back on screen over its own row; three lines at the least.
+    float room = fmaxf(screen.y - bb.Max.y, bb.Min.y) - 12 * g_scale;
+    maxh = fminf(maxh, fmaxf(room, (ih + gap) * 3 - gap + 2 * wpad));
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(st.FramePadding.x, wpad));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10 * g_scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, fmaxf(1.0f, floorf(g_scale)));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.05f, 0.08f, 0.07f, 0.98f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.93f, 0.76f, 0.33f, 0.6f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(minw, 0), ImVec2(FLT_MAX, maxh));
+    bool open = ImGui::BeginComboPopup(pid, bb, ImGuiComboFlags_PopupAlignLeft);   // as ImGui::BeginCombo opens its list
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+    if (!open) return;
+
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(side, gap));
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.5f, 0.5f));   // the names are centered, as the value in the box is
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.93f, 0.76f, 0.33f, 0.20f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(1, 1, 1, 0.12f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.93f, 0.76f, 0.33f, 0.34f));
+    for (int i = 0; i < d.n; i++) {
+        bool sel = i == d.cur;
+        ImGui::PushID(i);
+        if (sel) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kGold));
+        bool hit = ImGui::Selectable(d.names[i], sel, 0, ImVec2(0, ih));   // picking closes the list
+        if (sel) {
+            ImGui::PopStyleColor();
+            ImGui::SetItemDefaultFocus();   // the cursor starts on the value in effect (and the list scrolls to it)
+        }
+        if (i == d.def) {
+            ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ImGui::GetWindowDrawList()->AddText(font, small, ImVec2(b.x - side - markw, a.y + (b.y - a.y - small) * 0.5f),
+                                                kDim, mark);
+        }
+        if (hit) *d.pick = i;
+        ImGui::PopID();
+    }
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(2);
+    ImGui::EndCombo();
+}
 
 // One row: draws it, handles A / click and left / right while selected. Returns 2 (A / click), -1 / +1 (left / right) or
 // 0; always 0 for a row the environment fixes (greyed out, still selectable so its description shows).
@@ -163,6 +234,8 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
     g_extra[0] = 0;
     bool off = disabled || cfg_from_env(key) != 0;
     ImGui::PushID(key);
+    const ImGuiID pid = ImGui::GetID("##dd");   // the drop-down list's id (dropdown_list)
+    const bool is_dd = v.dd && v.dd->n > 0;
     ImVec2 p = ImGui::GetCursorScreenPos();
     // h whole pixels: ImGui truncates cursor positions, which rounds a fractional height the other way above the window's
     // top (negative y), so the page grew a pixel per row scrolled out and a row scrolled to the bottom was cut off
@@ -180,10 +253,18 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
         if (to_key) g_focus_key[0] = 0;
     }
     bool hov = ImGui::IsItemHovered(), foc = ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible;
+    // A drop-down: A, Enter or a click (anywhere on the row) opens its list. While the list is open the cursor is in
+    // it, so the row is kept lit and its description shown.
+    bool popup = is_dd && !off && ImGui::IsPopupOpen(pid, ImGuiPopupFlags_None);
+    if (is_dd && !off && clicked && !popup) {
+        ImGui::OpenPopupEx(pid, ImGuiPopupFlags_None);
+        popup = true;
+    }
+    bool lit = hov || foc || popup;
     // A click on a stepper is decided from which half of its option box it landed in. A and Enter still cycle
     // forward, and a toggle or a button still uses the whole row.
     bool by_mouse = clicked && ImGui::IsMouseReleased(0);
-    int step = clicked && !off && (!by_mouse || !v.arrows) ? 2 : 0;
+    int step = clicked && !off && !is_dd && (!by_mouse || !v.arrows) ? 2 : 0;
     g_held = false;
     if (foc && !off) {
         // the left stick arrives as the D-pad (menu.cpp pad_events)
@@ -197,20 +278,21 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
             ImGui::SetKeyOwner(k, ImGui::GetItemID());
         }
     }
-    if (foc) desc_set(g_focus, desc, key, m, disabled);
+    if (foc || popup) desc_set(g_focus, desc, key, m, disabled);
     if (hov) desc_set(g_hover, desc, key, m, disabled);
     if (!g_first.text[0]) desc_set(g_first, desc, key, m, disabled);
 
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImFont *font = ImGui::GetFont();
     float r = 9 * g_scale, pad = 16 * g_scale, small = fs * 0.72f;
-    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), hov || foc ? IM_COL32(255, 255, 255, 22) : IM_COL32(0, 0, 0, 40), r);
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), lit ? IM_COL32(255, 255, 255, 22) : IM_COL32(0, 0, 0, 40), r);
     dl->AddRect(p, ImVec2(p.x + w, p.y + h),
-                hov || foc ? (off ? IM_COL32(236, 194, 84, 120) : kGold) : IM_COL32(255, 255, 255, off ? 18 : 38), r, 0,
-                hov || foc ? 2.0f : 1.0f);
+                lit ? (off ? IM_COL32(236, 194, 84, 120) : kGold) : IM_COL32(255, 255, 255, off ? 18 : 38), r, 0,
+                lit ? 2.0f : 1.0f);
     float ty = p.y + fs * 0.25f, ny = p.y + fs * 1.3f;   // the label line and the note line under it
     float right = p.x + w - pad;                         // the value's right edge
     float value_left = right;
+    ImVec2 box0(p.x, p.y), box1(p.x + w, p.y + h);   // the option box (the drop-down list opens under it)
     bool boxed = false;
     if (v.arrows && v.value[0]) {   // one option box, the same width on every row
         // The arrows used to close in on the current text, so a short value and a long one were different sizes.
@@ -230,12 +312,19 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
         float lx = b0.x + edge, rx = b1.x - edge - aw;
         auto side_col = [&](bool open) {
             if (off || !open) return kGrey;
-            return hov || foc ? kGold : IM_COL32(170, 170, 160, 255);
+            return lit ? kGold : IM_COL32(170, 170, 160, 255);
         };
-        arrow_tri(dl, ImVec2(lx, cy), ImVec2(lx + aw, cy - aw * 0.75f), ImVec2(lx + aw, cy + aw * 0.75f),
-                  off ? 0.f : arrow_amount(key, -1), side_col(v.open_left));
-        arrow_tri(dl, ImVec2(rx + aw, cy), ImVec2(rx, cy - aw * 0.75f), ImVec2(rx, cy + aw * 0.75f),
-                  off ? 0.f : arrow_amount(key, 1), side_col(v.open_right));
+        if (is_dd) {   // a drop-down: one chevron at the right, down while the list is shut and up while it is open
+            float hw = aw * 0.85f, hh = aw * 0.5f, ccx = rx + aw * 0.5f;
+            ImU32 cc = off ? kGrey : lit ? kGold : IM_COL32(170, 170, 160, 255);
+            if (popup) dl->AddTriangleFilled(ImVec2(ccx - hw, cy + hh), ImVec2(ccx, cy - hh), ImVec2(ccx + hw, cy + hh), cc);
+            else dl->AddTriangleFilled(ImVec2(ccx - hw, cy - hh), ImVec2(ccx + hw, cy - hh), ImVec2(ccx, cy + hh), cc);
+        } else {
+            arrow_tri(dl, ImVec2(lx, cy), ImVec2(lx + aw, cy - aw * 0.75f), ImVec2(lx + aw, cy + aw * 0.75f),
+                      off ? 0.f : arrow_amount(key, -1), side_col(v.open_left));
+            arrow_tri(dl, ImVec2(rx + aw, cy), ImVec2(rx, cy - aw * 0.75f), ImVec2(rx, cy + aw * 0.75f),
+                      off ? 0.f : arrow_amount(key, 1), side_col(v.open_right));
+        }
         float text_l = lx + aw + fs * 0.45f, text_r = rx - fs * 0.45f;
         auto center_in = [&](const char *t, float y, float size, ImU32 col) {
             float room = text_r - text_l, draw = size;
@@ -254,12 +343,13 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
             const char *t = v.note ? v.note : menu_text(UI_MENU_DEFAULT_MARK);
             center_in(t, value_y + fs + 2.f * g_scale, small, v.note ? IM_COL32(220, 170, 100, 255) : kDim);
         }
-        if (by_mouse && !off) {
+        if (by_mouse && !off && !is_dd) {
             ImVec2 mpos = ImGui::GetIO().MousePos;
             if (mpos.x >= b0.x && mpos.x <= b1.x && mpos.y >= b0.y && mpos.y <= b1.y)
                 step = mpos.x < mid ? -1 : 1;
         }
         value_left = b0.x;
+        box0 = b0, box1 = b1;
     }
     if (v.value[0] && !boxed) {
         float vx = right - ImGui::CalcTextSize(v.value).x;
@@ -283,6 +373,10 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
     dl->AddText(font, fs, ImVec2(p.x + pad, label_y), off ? kGrey : IM_COL32(240, 236, 224, 255), menu_text(label), NULL, 0,
                 &clip);
     if (note) dl->AddText(font, small, ImVec2(p.x + pad, ny), off ? IM_COL32(200, 150, 90, 255) : kDim, note);
+    if (popup) {
+        g_dd_stamp = ImGui::GetFrameCount();
+        dropdown_list(pid, ImRect(box0, box1), *v.dd);
+    }
     ImGui::PopID();
     return off ? 0 : step;
 }
@@ -302,6 +396,9 @@ static void apply(const char *key, const char *value) {
 }
 
 void opt_save_soon(void) { g_save_at = plat_now_ns() + 400000000ull; }
+
+// Open this frame, or the last: ImGui closes a list on B / Esc while it starts the frame, before any row is drawn.
+bool opt_popup_open(void) { return g_dd_stamp >= ImGui::GetFrameCount() - 1; }
 
 int opt_save_tick(int force) {
     if (!g_save_at || (!force && plat_now_ns() < g_save_at)) return g_save_at != 0;
@@ -352,9 +449,17 @@ bool opt_choice_list(const char *key, UiTextId label, const char *const *values,
     int def = -1;
     for (int i = 0; m && i < n; i++)
         if (!strcmp(values[i], cfg_default(key))) def = i;
+    // three or more values: a drop-down (the volume and the other sliders, on / off and two-value choices keep arrows)
+    int pick = -1;
+    const DropView dd = {names, n, cur, def, &pick};
     RowView v = {cur >= 0 ? names[cur] : now, cur == def, true, n > 0 && (cur < 0 || cur > 0),
-                  n > 0 && (cur < 0 || cur < n - 1), note};
+                  n > 0 && (cur < 0 || cur < n - 1), note, n >= 3 ? &dd : nullptr};
     int step = row(key, label, desc, v);
+    if (pick >= 0 && pick < n) {   // a line of the open list
+        if (pick == cur) return false;
+        apply(key, values[pick]);
+        return true;
+    }
     if (!step || n <= 0) return false;
     int nv;
     if (cur < 0) nv = 0;
