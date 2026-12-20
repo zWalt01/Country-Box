@@ -1,0 +1,20 @@
+// Country-Box: SMAA 1x, pass 3 of 3: blends each pixel with its neighbours by the weights.
+// Read: `colorTex` (the picture), `blendTex` (the weights). Written: `dst`, the anti-aliased picture (RGBA16F).
+#version 450
+#include "smaa_common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D colorTex;
+layout(set = 0, binding = 1) uniform sampler2D blendTex;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D dst;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(pc.metrics.z) || p.y >= int(pc.metrics.w)) return;
+    vec2 texcoord = (vec2(p) + 0.5) * pc.metrics.xy;
+    vec4 offset;
+    SMAANeighborhoodBlendingVS(texcoord, offset);
+    vec4 color = SMAANeighborhoodBlendingPS(texcoord, offset, colorTex, blendTex);
+    imageStore(dst, p, vec4(color.rgb, 1.0));
+}

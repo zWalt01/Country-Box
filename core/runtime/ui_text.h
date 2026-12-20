@@ -174,6 +174,7 @@ typedef enum {
     UI_SET_UPSCALER_DESC, UI_SET_SHARPNESS_DESC,
     UI_SET_VSYNC, UI_SET_VSYNC_DESC, UI_SET_VSYNC_MAILBOX, UI_SET_VSYNC_FIFO, UI_SET_VSYNC_OFF,
     UI_SET_REFRESH, UI_SET_REFRESH_DESC, UI_SET_REFRESH_60, UI_SET_REFRESH_90, UI_SET_REFRESH_VARIABLE,
+    UI_SET_AA, UI_SET_AA_DESC, UI_SET_AA_FXAA, UI_SET_AA_SMAA,   // anti-aliasing (vk_aa.c)
     UI_SET_NA_EXCLUSIVE,      // why exclusive fullscreen cannot be chosen
     UI_SET_NA_FIXED_STEP,     // why rates other than 60 cannot be chosen (the game steps 1/60 s per frame)
     UI_SET_NA_RENDER_SCALE,   // why the render scale cannot be changed yet

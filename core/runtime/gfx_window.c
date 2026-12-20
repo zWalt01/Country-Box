@@ -1200,8 +1200,25 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
         goto picture_done;
     }
     int srgb_frame = format_srgb(fmt) && !format_srgb(g_sc_fmt);
+    // Country-Box: anti-aliasing (MP4_ANTI_ALIASING, vk_aa.c) filters the picture at the size the game drew it, before it
+    // is scaled. Its result is an RGBA16F image of the picture's size holding the encoded values; from here on that image
+    // is the source, in no sRGB encoding of its own. An sRGB swapchain would encode it a second time, so it gets none.
+    VkImage psrc = src;
+    VkFormat pfmt = srgb_frame ? unorm_twin(fmt) : fmt;
+    int pw = w, ph = h, prect[4] = {cx, cy, cw, ch};
+    if (general && !format_srgb(g_sc_fmt)) {
+        int aw = 0, ah = 0;
+        VkImage aa = vk_aa_record(cb, slot, src, pfmt, w, h, rect, &aw, &ah);
+        if (aa) {
+            psrc = aa, pfmt = VK_FORMAT_R16G16B16A16_SFLOAT, srgb_frame = 0;
+            pw = aw, ph = ah, prect[0] = prect[1] = 0, prect[2] = aw, prect[3] = ah;
+        }
+    } else if (general && strcmp(cfg_value("MP4_ANTI_ALIASING"), "off")) {
+        static int told;
+        if (!told++) rt_log("gfx: anti-aliasing is off: the swapchain is sRGB, which would encode the picture twice");
+    }
     // FSR (MP4_UPSCALER) when the picture's place on the swapchain is larger than the crop; else the bilinear blit
-    int fsr = general && vk_fsr_record(cb, slot, src, srgb_frame ? unorm_twin(fmt) : fmt, w, h, rect, dst, to);
+    int fsr = general && vk_fsr_record(cb, slot, psrc, pfmt, pw, ph, prect, dst, to);
     g_scaler = fsr ? 2 : cw != to[2] || ch != to[3];
     if (!fsr) {
         int mid = srgb_frame && ensure_mid();
@@ -1210,19 +1227,19 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
             sync_barrier(cb, g_mid, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
         if (general)   // a GENERAL source (vk_texture.c images): earlier submissions' writes become visible to the blit here
-            sync_barrier(cb, src, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            sync_barrier(cb, psrc, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                          VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         // NVN's lower-left window origin (nvn_api_core.c): the frame sits bottom-up in memory and the display turns
         // it over, which the blit does by reading the rows in reverse (a negative source extent).
-        int y0 = cy, y1 = cy + ch;
-        if (nvn_origin_lower_left()) y0 = cy + ch, y1 = cy;
+        int y0 = prect[1], y1 = prect[1] + prect[3];
+        if (nvn_origin_lower_left()) y0 = prect[1] + prect[3], y1 = prect[1];
         VkImageBlit region = {
-            .srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{cx, y0, 0}, {cx + cw, y1, 1}},
+            .srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{prect[0], y0, 0}, {prect[0] + prect[2], y1, 1}},
             .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{to[0], to[1], 0}, {to[0] + to[2], to[1] + to[3], 1}}};
-        vkCmdBlitImage(cb, src, general ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, bdst,
+        vkCmdBlitImage(cb, psrc, general ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, bdst,
                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_LINEAR);
         if (general)   // later submissions that write the source wait for the blit's read
-            sync_barrier(cb, src, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
+            sync_barrier(cb, psrc, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                          VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0);
         if (mid) {   // same texel size: a raw copy, the encoded bytes unchanged
             sync_barrier(cb, g_mid, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -1368,6 +1385,7 @@ void gfx_window_release_vk(void) {
         g_flip_on = 0;   // its blit is done (device idle); the swapchain goes away unpresented
         menu_vk_release();
         vk_fsr_release();
+        vk_aa_release();
         free_mid();
         free_capture();
         free_thumbs();

@@ -1,0 +1,21 @@
+// Country-Box: first step of the anti-aliasing on the present path (runtime/vk_aa.c). Copies the game picture's crop
+// rectangle out of the game's image (read through the view vk_aa.c made of it, so the encoded values the game wrote
+// arrive unchanged) into a clean RGBA16F image of exactly the picture's size. FXAA and SMAA then read plain 0..1
+// coordinates and never see a texel outside the picture.
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D src;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D dst;
+
+layout(push_constant) uniform Params {
+    ivec4 crop;   // x, y, width, height of the picture in src
+    vec4 unused;
+} pc;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= pc.crop.z || p.y >= pc.crop.w) return;
+    imageStore(dst, p, vec4(texelFetch(src, p + pc.crop.xy, 0).rgb, 1.0));
+}

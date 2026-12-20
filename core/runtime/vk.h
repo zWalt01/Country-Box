@@ -117,6 +117,13 @@ void vk_present_screen(void);
 int vk_fsr_record(VkCommandBuffer cb, unsigned slot, VkImage src, VkFormat fmt, int sw, int sh, const int crop[4],
                   VkImage dst, const int out[4]);
 void vk_fsr_release(void);   // before the device goes away
+// Country-Box: anti-aliasing on the present (vk_aa.c, MP4_ANTI_ALIASING=fxaa|smaa). Records the filter over src's crop rectangle
+// {x, y, w, h} (src in GENERAL, fmt the format to view it in, as for vk_fsr_record) and returns a GENERAL RGBA16F image of
+// the picture's size, *out_w x *out_h, that holds the encoded values the game wrote, filtered; the caller presents it in
+// src's place (crop {0, 0, w, h}). VK_NULL_HANDLE = nothing recorded (off, or not available): present src as before.
+VkImage vk_aa_record(VkCommandBuffer cb, unsigned slot, VkImage src, VkFormat fmt, int sw, int sh, const int crop[4],
+                     int *out_w, int *out_h);
+void vk_aa_release(void);   // before the device goes away
 void vk_present_flip(void);
 // Every submission to ctx->gfx_queue (and xfer_queue when shared) takes this lock; vk_present_image and the swapchain
 // rebuild do. Recursive.

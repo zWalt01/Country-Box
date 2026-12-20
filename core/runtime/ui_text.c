@@ -278,6 +278,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                              "than bilinear when the window is larger than the picture, and with sharpening on it "
                              "sharpens a picture of the window's own size too. A smaller window always uses bilinear.",
     [UI_SET_SHARPNESS_DESC] = "AMD FSR 1 sharpening (RCAS); 0 turns it off. Needs the FSR 1 scaling.",
+    [UI_SET_AA] = "Anti-aliasing",
+    [UI_SET_AA_DESC] = "Smooths jagged edges on the finished picture, at the size the game draws it and before it is "
+                       "scaled to the window. SMAA keeps more detail and text sharp than FXAA and costs a little more.",
+    [UI_SET_AA_FXAA] = "FXAA", [UI_SET_AA_SMAA] = "SMAA",
     [UI_SET_VSYNC] = "Vertical sync",
     [UI_SET_VSYNC_DESC] = "How finished frames reach the screen. On (low latency): no tearing, the newest frame "
                           "shown. On: no tearing, frames queued. Off: frames shown at once, may tear.",
@@ -553,6 +557,11 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
                              "билинейного, когда окно больше изображения, а с резкостью повышает резкость и при "
                              "равном размере. Меньшее окно всегда билинейное.",
     [UI_SET_SHARPNESS_DESC] = "Резкость AMD FSR 1 (RCAS); 0 выключает. Нужно масштабирование FSR 1.",
+    [UI_SET_AA] = "Сглаживание",
+    [UI_SET_AA_DESC] = "Сглаживает неровные края готовой картинки в том разрешении, в котором рисует игра, до "
+                       "масштабирования под окно. SMAA лучше сохраняет детали и чёткость текста, чем FXAA, и чуть "
+                       "тяжелее.",
+    [UI_SET_AA_FXAA] = "FXAA", [UI_SET_AA_SMAA] = "SMAA",
     [UI_SET_VSYNC] = "Вертикальная синхронизация",
     [UI_SET_VSYNC_DESC] = "Как готовые кадры попадают на экран. Вкл. (низкая задержка): без разрывов, показывается "
                           "новейший кадр. Вкл.: без разрывов, кадры в очереди. Выкл.: кадры сразу, возможны разрывы.",
