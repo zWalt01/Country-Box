@@ -15,6 +15,7 @@
 
 #include "proc.h"
 #include "sha256.h"
+#include "path_utf8.h"
 
 namespace fs = std::filesystem;
 
@@ -82,6 +83,7 @@ std::string launcher_home(const std::string &override_dir) {
     std::string moved;
     std::getline(f, moved);
     while (!moved.empty() && strchr(" \t\r\n", moved.back())) moved.pop_back();
+    moved = saved_path_utf8(moved);
     std::error_code ec;
     if (!moved.empty() && fs::is_directory(moved, ec)) return moved;
     return default_launcher_home();
@@ -128,10 +130,10 @@ void Library::load() {
         size_t eq = line.find('=');
         if (!g || eq == std::string::npos) continue;
         std::string k = trim(line.substr(0, eq)), v = trim(line.substr(eq + 1));
-        if (k == "copy") g->copy = v;
+        if (k == "copy") g->copy = saved_path_utf8(v);
         else if (k == "copy_checked") g->copy_checked = v;
         else if (k == "copy_manifest") g->copy_manifest = v;
-        else if (k == "build") g->build_dir = v, g->build_set = true;
+        else if (k == "build") g->build_dir = saved_path_utf8(v), g->build_set = true;
     }
     refresh();
 }
@@ -275,7 +277,7 @@ void Library::forget_copy(Game &g) {
 
 void Library::set_build(Game &g, const std::string &dir) {
     std::error_code ec;
-    g.build_dir = fs::absolute(dir, ec).lexically_normal().string();
+    g.build_dir = path_utf8(fs::absolute(dir, ec).lexically_normal());
     if (!g.build_dir.empty() && g.build_dir.back() == '/') g.build_dir.pop_back();
     g.build_set = true;
     refresh(g);

@@ -20,6 +20,9 @@ Country-Box stands on other people's work. It would not exist without them.
   `core/runtime/third_party/imgui`; the `imgui_impl_sdl3` and `imgui_impl_sdlrenderer3` backends are unchanged in
   `launcher/third_party/imgui_backends/`.
 - **SDL 3** — zlib. **Roboto** — Google, Apache-2.0 (`core/runtime/ui/fonts/`).
+  **Noto Sans CJK** — Adobe and Google, SIL Open Font License 1.1: four subsets cut to the launcher's own text, one per
+  language, for the launcher and the games' F1 menu (`core/runtime/ui/fonts/`, licence in `OFL-NotoSansCJK.txt`, made by
+  `launcher/make_cjk_fonts.py`).
 - **Open Nectar** — SSunnKing, CC0: design ideas for the hub only; no code was copied.
 - The launcher's art (the CB barrel, bananas, palm trees) is our own, drawn in code.
 

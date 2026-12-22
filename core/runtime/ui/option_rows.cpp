@@ -42,6 +42,8 @@ static bool g_disable_next;              // opt_disable_next: the next row is gr
 static UiTextId g_disable_note;
 static char g_extra[512];                // opt_desc_extra_next: appended to the next row's description
 static char g_row_extra[512];            // the row being drawn's
+static bool g_english_next;              // opt_english_next: the next row also reads in English
+static const char *g_english_value;
 static char g_pulse_key[64];             // the row whose arrow is pulsing
 static int g_pulse_dir;                  // -1 left, +1 right
 static double g_pulse_at = -1000;
@@ -65,6 +67,11 @@ static void desc_set(Desc &d, UiTextId desc, const char *key, const CfgMeta *m, 
 }
 
 void opt_desc_extra_next(const char *text) { snprintf(g_extra, sizeof g_extra, "%s", text ? text : ""); }
+
+void opt_english_next(const char *english_value) {
+    g_english_next = true;
+    g_english_value = english_value;
+}
 
 static ImU32 mix_col(ImU32 a, ImU32 b, float t) {
     ImVec4 x = ImGui::ColorConvertU32ToFloat4(a), y = ImGui::ColorConvertU32ToFloat4(b);
@@ -161,6 +168,9 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
     g_disable_next = false;
     snprintf(g_row_extra, sizeof g_row_extra, "%s", g_extra);
     g_extra[0] = 0;
+    bool english = g_english_next;
+    const char *english_value = english ? g_english_value : NULL;
+    g_english_next = false;
     bool off = disabled || cfg_from_env(key) != 0;
     ImGui::PushID(key);
     ImVec2 p = ImGui::GetCursorScreenPos();
@@ -222,7 +232,10 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
         // the value, and that line is only reserved when there is one: an empty caption used to pin the value and
         // the arrows to the top of the box.
         float mid = (b0.x + b1.x) * 0.5f, box_cy = (b0.y + b1.y) * 0.5f;
-        bool has_cap = v.note || v.is_default;
+        // the caption: a note, else the English name (opt_english_next), else the "default" mark
+        const char *cap = v.note ? v.note : english_value ? english_value : v.is_default ? menu_text(UI_MENU_DEFAULT_MARK) : NULL;
+        ImU32 cap_col = v.note ? IM_COL32(220, 170, 100, 255) : english_value ? IM_COL32(205, 205, 195, 255) : kDim;
+        bool has_cap = cap != NULL;
         float block = has_cap ? fs + 2.f * g_scale + small : fs;
         float value_y = box_cy - block * 0.5f;
         if (value_y < b0.y) value_y = b0.y;
@@ -250,10 +263,7 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
         };
         ImU32 tc = off ? kGrey : v.is_default ? IM_COL32(205, 205, 195, 255) : IM_COL32(255, 255, 255, 255);
         center_in(v.value, value_y, fs, tc);
-        if (v.note || v.is_default) {
-            const char *t = v.note ? v.note : menu_text(UI_MENU_DEFAULT_MARK);
-            center_in(t, value_y + fs + 2.f * g_scale, small, v.note ? IM_COL32(220, 170, 100, 255) : kDim);
-        }
+        if (cap) center_in(cap, value_y + fs + 2.f * g_scale, small, cap_col);
         if (by_mouse && !off) {
             ImVec2 mpos = ImGui::GetIO().MousePos;
             if (mpos.x >= b0.x && mpos.x <= b1.x && mpos.y >= b0.y && mpos.y <= b1.y)
@@ -280,7 +290,16 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
                                      : NULL;
     float label_y = note ? ty : p.y + (h - fs) * 0.5f;
     ImVec4 clip(p.x, p.y, value_left - fs * 0.6f, p.y + h);
-    dl->AddText(font, fs, ImVec2(p.x + pad, label_y), off ? kGrey : IM_COL32(240, 236, 224, 255), menu_text(label), NULL, 0,
+    const char *text = menu_text(label), *in_english = ui_text_in("en", label);
+    char both[160];
+    float label_fs = fs;
+    if (english && strcmp(text, in_english)) {
+        snprintf(both, sizeof both, "%s (%s)", text, in_english);
+        text = both;
+        float room = clip.z - (p.x + pad), tw = font->CalcTextSizeA(fs, FLT_MAX, 0, text).x;
+        if (tw > room) label_fs = fmaxf(fs * room / tw, fs * 0.65f);   // the longer label shrinks before it is cut
+    }
+    dl->AddText(font, label_fs, ImVec2(p.x + pad, label_y), off ? kGrey : IM_COL32(240, 236, 224, 255), text, NULL, 0,
                 &clip);
     if (note) dl->AddText(font, small, ImVec2(p.x + pad, ny), off ? IM_COL32(200, 150, 90, 255) : kDim, note);
     ImGui::PopID();

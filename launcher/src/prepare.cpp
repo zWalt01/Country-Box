@@ -39,6 +39,7 @@
 #include "proc.h"
 #include "relocate.h"
 #include "sha256.h"
+#include "path_utf8.h"
 
 namespace fs = std::filesystem;
 
@@ -129,12 +130,12 @@ static uint64_t free_bytes(const std::string &path) {
     if (const char *t = getenv("CB_TEST_DISK_FREE_GB"); t && *t) return (uint64_t)(atof(t) * (1 << 30));
 #ifdef _WIN32
     ULARGE_INTEGER free_bytes_avail;
-    std::string p = fs::weakly_canonical(path).string();
+    std::string p = path_utf8(fs::weakly_canonical(path));
     for (;;) {
         if (GetDiskFreeSpaceExA(p.c_str(), &free_bytes_avail, NULL, NULL)) return free_bytes_avail.QuadPart;
         std::error_code ec;
         if (!fs::exists(p, ec)) {
-            std::string parent = fs::path(p).parent_path().string();
+            std::string parent = path_utf8(fs::path(p).parent_path());
             if (parent == p || parent.empty()) return 0;
             p = parent;
             continue;
@@ -143,12 +144,12 @@ static uint64_t free_bytes(const std::string &path) {
     }
 #else
     struct statvfs st;
-    std::string p = fs::weakly_canonical(path).string();
+    std::string p = path_utf8(fs::weakly_canonical(path));
     for (;;) {
         if (statvfs(p.c_str(), &st) == 0) return (uint64_t)st.f_bavail * st.f_frsize;
         std::error_code ec;
         if (!fs::exists(p, ec)) {
-            std::string parent = fs::path(p).parent_path().string();
+            std::string parent = path_utf8(fs::path(p).parent_path());
             if (parent == p || parent.empty()) return 0;
             p = parent;
             continue;
@@ -171,7 +172,7 @@ static int chunk_count(const std::string &moddir, const std::string &mod) {
     int n = 0;
     std::string prefix = mod + "_", suffix = ".c";
     for (auto &e : fs::directory_iterator(moddir, ec)) {
-        std::string name = e.path().filename().string();
+        std::string name = path_utf8(e.path().filename());
         if (name.size() <= prefix.size() + suffix.size() || name.compare(0, prefix.size(), prefix) != 0) continue;
         size_t d = name.size() - suffix.size();
         bool digits = name.compare(d, suffix.size(), suffix) == 0;
@@ -188,7 +189,7 @@ static std::string exefs_hash_line(const std::string &exefs) {
     for (auto &e : fs::directory_iterator(exefs, ec)) {
         if (!e.is_regular_file(ec)) continue;
         char hex[65];
-        if (!sha256_file(e.path().c_str(), hex, nullptr, nullptr)) files.push_back({e.path().filename().string(), hex});
+        if (!sha256_file(e.path().c_str(), hex, nullptr, nullptr)) files.push_back({path_utf8(e.path().filename()), hex});
     }
     std::sort(files.begin(), files.end());
     std::string joined;
@@ -212,9 +213,9 @@ std::string prep_payload_dir(const std::string &exe) {
     if (const char *e = getenv("CB_PREP_SOURCES"); e && *e)
         return valid(e) ? e : "";   // an override that is not a payload is reported as no payload
     std::error_code ec;
-    std::string dir = fs::path(exe).parent_path().string();
+    std::string dir = path_utf8(fs::path(exe).parent_path());
     for (const std::string &cand : {dir + "/prep", dir + "/../share/country-box/prep", dir + "/../..", dir + "/..", dir})
-        if (std::string p = fs::weakly_canonical(cand, ec).string(); valid(p)) return p;
+        if (std::string p = path_utf8(fs::weakly_canonical(cand, ec)); valid(p)) return p;
     return "";
 }
 
@@ -229,9 +230,9 @@ std::string toolkit_dir(const std::string &exe) {
     };
     if (const char *e = getenv("CB_TOOLKIT"); e && *e) return valid(e) ? e : "";
     std::error_code ec;
-    std::string dir = fs::path(exe).parent_path().string();
+    std::string dir = path_utf8(fs::path(exe).parent_path());
     for (const std::string &cand : {dir + "/toolkit", dir + "/../share/country-box/toolkit", dir + "/../../toolchain/llvm", dir + "/../toolchain/llvm", dir + "/toolchain/llvm"})
-        if (std::string p = fs::weakly_canonical(cand, ec).string(); valid(p)) return p;
+        if (std::string p = path_utf8(fs::weakly_canonical(cand, ec)); valid(p)) return p;
     return "";
 }
 
@@ -257,7 +258,7 @@ PrepareJob::PrepareJob(std::string home, const Game &g, Mode mode)
       manifest_id_(g.manifest ? g.manifest->id : ""), version_key_(g.manifest ? g.manifest->version_key : ""),
       mode_(mode) {
     std::error_code path_ec;
-    std::string absolute_home = fs::absolute(fs::path(home_), path_ec).string();
+    std::string absolute_home = path_utf8(fs::absolute(fs::path(home_), path_ec));
     if (!path_ec && !absolute_home.empty()) home_ = absolute_home;
     build_dir_ = home_ + "/games/" + game_;
     gen_dir_ = home_ + "/gen/" + game_;
@@ -623,16 +624,16 @@ static std::string sync_payload(const std::string &src, const std::string &dst) 
     if (src.empty() || fs::weakly_canonical(src, ec) == fs::weakly_canonical(dst, ec)) return src;
     std::set<std::string> keep;
     for (auto it = fs::recursive_directory_iterator(src, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        std::string rel = fs::relative(it->path(), src, ec).string();
+        std::string rel = path_utf8(fs::relative(it->path(), src, ec));
         if (ec) return src;
         keep.insert(rel);
         fs::path to = fs::path(dst) / rel;
         if (it->is_directory(ec)) { fs::create_directories(to, ec); continue; }
         if (!it->is_regular_file(ec)) continue;
-        std::string a = read_text(it->path().string());
-        if (fs::is_regular_file(to, ec) && fs::file_size(to, ec) == a.size() && read_text(to.string()) == a) continue;
+        std::string a = read_text(path_utf8(it->path()));
+        if (fs::is_regular_file(to, ec) && fs::file_size(to, ec) == a.size() && read_text(path_utf8(to)) == a) continue;
         fs::create_directories(to.parent_path(), ec);
-        std::string tmp = to.string() + ".new";
+        std::string tmp = path_utf8(to) + ".new";
         if (!write_text(tmp, a)) return src;
 #ifndef _WIN32
         fs::permissions(tmp, fs::status(it->path(), ec).permissions(), ec);
@@ -643,7 +644,7 @@ static std::string sync_payload(const std::string &src, const std::string &dst) 
     if (ec) return src;
     std::vector<fs::path> gone;
     for (auto it = fs::recursive_directory_iterator(dst, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
-        if (!keep.count(fs::relative(it->path(), dst, ec).string())) gone.push_back(it->path());
+        if (!keep.count(path_utf8(fs::relative(it->path(), dst, ec)))) gone.push_back(it->path());
     for (auto &g : gone) fs::remove_all(g, ec);
     return dst;
 }
@@ -1107,7 +1108,7 @@ bool PrepareJob::use_toolkit() {
     _putenv_s("PATH", new_path.c_str());
     // the Python that comes with the toolchain (toolchain/python beside toolchain/llvm), unless the player chose one
     std::error_code ec;
-    std::string own_py = (fs::path(toolkit_).parent_path() / "python" / "python.exe").string();
+    std::string own_py = path_utf8(fs::path(toolkit_).parent_path() / "python" / "python.exe");
     if (!had_python_ && fs::is_regular_file(own_py, ec)) _putenv_s("CB_PYTHON", own_py.c_str());
     toolkit_used_ = true;
     return true;
@@ -1176,7 +1177,7 @@ static bool copy_tree_keep_player(const fs::path &from, const fs::path &to, int6
         if (ec) break;
         const fs::path &p = it->path();
         if (p == from) continue;
-        std::string rel = fs::relative(p, from, ec).string();
+        std::string rel = path_utf8(fs::relative(p, from, ec));
         if (ec) break;
         // the other machine's saves, settings and shader marker never travel: those are per player
         if (rel == "profile" || rel == "mp4.ini" || rel == "shader-prepared.id" || rel.rfind("profile/", 0) == 0) {
@@ -1222,7 +1223,7 @@ ImportOutcome import_build(const std::string &home, const Game &g, const std::st
         std::string tar = which("tar");
         pid_t pid = -1;
         if (!tar.empty())
-            pid = proc_spawn({tar, "-xf", src.string(), "-C", staging.string()}, "", home + "/logs/import-" + g.id + ".log");
+            pid = proc_spawn({tar, "-xf", path_utf8(src), "-C", path_utf8(staging)}, "", home + "/logs/import-" + g.id + ".log");
         int st = 0;
         bool ok = pid > 0;
         while (ok && proc_poll(pid, &st) == 1) std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -1248,10 +1249,10 @@ ImportOutcome import_build(const std::string &home, const Game &g, const std::st
         }
     }
     Json stamp;
-    if (!json_parse(read_text((src / "build-stamp.json").string()), stamp) || stamp.type != Json::Object) {
+    if (!json_parse(read_text(path_utf8(src / "build-stamp.json")), stamp) || stamp.type != Json::Object) {
         o.kind = "not_build";
         o.headline = "That folder is not a Country-Box build.";
-        o.explain = "A build that Prepare made carries build-stamp.json; " + src.string() + " has none.";
+        o.explain = "A build that Prepare made carries build-stamp.json; " + path_utf8(src) + " has none.";
         o.hint = "Prepare the game on your other computer, then bring that folder (or a .tar of it) here.";
         return o;
     }
@@ -1287,7 +1288,7 @@ ImportOutcome import_build(const std::string &home, const Game &g, const std::st
     if (!fs::is_regular_file(src / "country-box", ec)) {
         o.kind = "not_build";
         o.headline = "That build has no game binary in it.";
-        o.explain = src.string() + " has the stamp but no country-box.";
+        o.explain = path_utf8(src) + " has the stamp but no country-box.";
         return o;
     }
     fs::path to = fs::path(home) / "games" / g.id;
@@ -1296,7 +1297,7 @@ ImportOutcome import_build(const std::string &home, const Game &g, const std::st
     if (!copy_tree_keep_player(src, to, bytes_done, bytes_total, &err)) {
         o.kind = "copy";
         o.headline = "The build could not be copied in.";
-        o.explain = "Copying into " + to.string() + " failed (" + err + ").";
+        o.explain = "Copying into " + path_utf8(to) + " failed (" + err + ").";
         o.hint = "Check the free space and permissions there, then import again.";
         return o;
     }
@@ -1304,7 +1305,7 @@ ImportOutcome import_build(const std::string &home, const Game &g, const std::st
         if (fs::is_regular_file(to / name, ec)) fs::permissions(to / name, fs::perms::owner_exec, fs::perm_options::add, ec);
     fs::remove_all(fs::path(home) / "import" / (g.id + ".tmp"), ec);
     o.ok = true;
-    o.build = to.string();
+    o.build = path_utf8(to);
     o.elapsed_s = now_s() - t0;
     return o;
 }

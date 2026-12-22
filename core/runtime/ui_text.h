@@ -103,7 +103,7 @@ typedef enum {
     // Language names, each in its own language and the same in every row (game language and menu language lists)
     UI_MENU_LANGNAME_EN, UI_MENU_LANGNAME_JA, UI_MENU_LANGNAME_FR, UI_MENU_LANGNAME_DE, UI_MENU_LANGNAME_IT,
     UI_MENU_LANGNAME_ES, UI_MENU_LANGNAME_NL, UI_MENU_LANGNAME_RU, UI_MENU_LANGNAME_ZH_HANS,
-    UI_MENU_LANGNAME_ZH_HANT, UI_MENU_LANGNAME_KO,
+    UI_MENU_LANGNAME_ZH_HANT, UI_MENU_LANGNAME_KO, UI_MENU_LANGNAME_PT_BR,
 
     // Advanced
     UI_MENU_ADV_WARNING,
@@ -195,3 +195,5 @@ const char *ui_text_lang(const char *switch_code);
 // Menu text: ui_text_in(menu language, id). The menu language is MP4_MENU_LANG ("en" / "ru"); unset, Russian when the
 // system UI language is Russian, else English. Follows a live change of the setting.
 const char *menu_text(UiTextId id);
+// The catalog language the menu is in now ("en", "ru", "pt", "zh-Hans", ...): MP4_MENU_LANG, else the system's.
+const char *menu_language(void);

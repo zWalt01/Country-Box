@@ -113,7 +113,7 @@ static const CfgMeta metas[] = {
     {"MOTION", "1", "0|1", LIVE}, {"RUMBLE_STRENGTH", "130", "0..300", LIVE}, {"RUMBLE_CURVE", "0.6", "0.2..1.5", LIVE},
     {"RUMBLE_TRIGGERS", "0", "0|1", LIVE}, {"PAD_LAYOUT", "auto", "auto|nintendo|xbox|xbox_prompts", LIVE},
     {"STICK_DEADZONE", "8", "0..50", LIVE}, {"MOUSE_SENS", "1", "0..10", LIVE},
-    {"MENU_LANG", "", "en|ru", LIVE},
+    {"MENU_LANG", "", "auto|en|ru|de|es|fr|it|ja|pt-BR|nl|ko|zh-Hans|zh-Hant", LIVE},
     // Advanced: scheduling
     {"ASYNC_PREEMPT", "1", "0|1|2", RESTART}, {"REPLAY_ASYNC", "0", "0|1", RESTART},
     {"FREE_CORES", "0", "0|1", RESTART}, {"NO_WRITE_WATCH", "0", "0|1", RESTART},
@@ -420,6 +420,7 @@ static void put_entry(Out *o, const CfgEntry *e, const char *eol) {
     puts_(o, eol);
 }
 
+static void language_file_write(void);
 int cfg_save_to(const char *path) {
     plat_mutex_lock(&set_lock);
     int n = n_entries, any = 0;
@@ -534,6 +535,7 @@ int cfg_save_to(const char *path) {
             }
     }
     int ok = plat_file_write_atomic(path, o.buf ? o.buf : "", o.n);
+    if (ok) language_file_write();
     if (ok)
         for (int e = 0; e < n; e++) entries[e].dirty = entries[e].removed = 0;
     else
@@ -550,6 +552,46 @@ int cfg_save_to(const char *path) {
 }
 
 static char ini_path[1024];
+
+// Country-Box: CB_LANGUAGE_FILE=<path> (set by the launcher) holds the menu language, the one setting the launcher and
+// the games share: the file's text ("auto", "en", "pt-BR", ...) is MP4_MENU_LANG at start, and a save writes it back.
+// Without the variable the language lives in mp4.ini like any other setting.
+static void language_file_read(void) {
+    const char *path = getenv("CB_LANGUAGE_FILE");
+    if (!path || !*path || getenv(PREFIX "MENU_LANG")) return;
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    char buf[32] = "";
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r' || buf[n - 1] == ' ')) buf[--n] = 0;
+    if (n) cfg_set(PREFIX "MENU_LANG", buf);
+}
+
+// Called under set_lock after mp4.ini was written.
+static void language_file_write(void) {
+    const char *path = getenv("CB_LANGUAGE_FILE");
+    if (!path || !*path || getenv(PREFIX "MENU_LANG")) return;
+    const char *value = NULL;
+    for (int i = 0; i < n_entries; i++)
+        if (!strcmp(entries[i].key, "MENU_LANG")) value = entries[i].removed ? "auto" : entries[i].value;
+    if (!value || !*value) return;
+    char old[32] = "";
+    FILE *in = fopen(path, "rb");
+    if (in) {
+        size_t n = fread(old, 1, sizeof old - 1, in);
+        old[n] = 0;
+        fclose(in);
+    }
+    if (!strcmp(old, value)) return;
+    FILE *out = fopen(path, "wb");
+    if (out) {
+        fputs(value, out);
+        fclose(out);
+    } else
+        rt_log("cfg: cannot write %s", path);
+}
 
 // Country-Box: CB_SETTINGS_FILE=<path> reads and writes that file in place of mp4.ini next to the executable (the
 // settings CLI's test, a launcher that keeps settings elsewhere).
@@ -579,11 +621,16 @@ int cfg_save(void) {
 }
 
 void cfg_init(void) {
-    if (!find_ini()) return;
-    if (!cfg_load(ini_path)) {
-        rt_log("cfg: no settings file at %s", ini_path);
+    if (!find_ini()) {
+        language_file_read();
         return;
     }
+    if (!cfg_load(ini_path)) {
+        rt_log("cfg: no settings file at %s", ini_path);
+        language_file_read();
+        return;
+    }
+    language_file_read();
     rt_log("cfg: read %s: %d keys", ini_path, n_entries);
     for (int i = 0; i < n_entries; i++) {
         char var[128];

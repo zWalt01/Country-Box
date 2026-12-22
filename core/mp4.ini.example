@@ -27,9 +27,14 @@
 # anisotropy = game
 
 [language]
-# The game's language, a Switch language code: ja, en-US, en-GB, fr, fr-CA, de, it, es, es-419, zh-Hans, zh-Hant, ko
-# (nl, pt, pt-BR and ru fall back inside the game). The Windows user locale decides when unset.
+# The game's language, a Switch language code: ja, en-US, en-GB, fr, fr-CA, de, it, es, es-419, zh-Hans, zh-Hant, ko, nl,
+# pt-BR (Returns HD has the last five; the games fall back by themselves for one they lack). When unset ("Automatic"),
+# the game follows the menu language below, and when that is automatic too, the system's language.
 # lang = en-US
+# The language of the F1 menu, the performance overlay and the launcher: auto, en, ru, de, es, fr, it, ja, pt-BR, nl, ko,
+# zh-Hans or zh-Hant. The launcher keeps it in one file shared with the games (CB_LANGUAGE_FILE), which wins over this line
+# while the launcher starts the game and is kept equal to it.
+# menu_lang = auto
 # docked (the console in its dock, 1080p) or handheld (720p).
 # operation_mode = docked
 

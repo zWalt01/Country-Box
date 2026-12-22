@@ -59,6 +59,24 @@ static const unsigned char roboto_ttf[] = {
 };
 #pragma clang diagnostic pop
 
+// Noto Sans CJK (SIL OFL, ui/fonts/OFL.txt) cut to the characters of the menu and the launcher in one language each
+// (launcher/make_cjk_fonts.py): the Han characters are drawn differently in Japanese, Korean and the two Chinese.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wc23-extensions"
+static const unsigned char cjk_ja[] = {
+#embed "fonts/NotoSansCJK-ja.subset.otf"
+};
+static const unsigned char cjk_ko[] = {
+#embed "fonts/NotoSansCJK-ko.subset.otf"
+};
+static const unsigned char cjk_zh_hans[] = {
+#embed "fonts/NotoSansCJK-zh-Hans.subset.otf"
+};
+static const unsigned char cjk_zh_hant[] = {
+#embed "fonts/NotoSansCJK-zh-Hant.subset.otf"
+};
+#pragma clang diagnostic pop
+
 // ---- open state, any thread
 static std::atomic<int> g_open;     // the menu is open
 static std::atomic<int> g_reset;    // opened or closed since the last laid-out frame: drop stale input
@@ -273,46 +291,60 @@ static int vk_up(const MenuTarget *t) {
     return 1;
 }
 
-// Roboto Medium (Latin, Cyrillic, dashes and quotes) at 26 px per 1080 lines, with the glyphs of the Japanese, Korean
-// and Chinese language names merged in from a system font when there is one (each language is named in its own script).
-// Made again when the window height changes; the old texture goes after the queue is idle (CreateFontsTexture).
-static const ImWchar kRanges[] = {0x0020, 0x00FF, 0x0400, 0x052F, 0x2010, 0x2027, 0};
-static const struct { const char *lang; UiTextId name; } kCjk[] = {
-    {"ja", UI_MENU_LANGNAME_JA}, {"ko", UI_MENU_LANGNAME_KO}, {"zh-Hans", UI_MENU_LANGNAME_ZH_HANS},
-    {"zh-Hant", UI_MENU_LANGNAME_ZH_HANT},
-};
+// Roboto Medium (Latin, Cyrillic, dashes and quotes) at 26 px per 1080 lines, with the glyphs of one built-in CJK font
+// merged in: the menu language's own when it is Japanese, Korean or Chinese (every text of that language), else the
+// system language's or Japanese (the language list names each language in its own script, all four of them are in
+// every one of these fonts). Made again when the window height or the menu language changes; the old texture goes
+// after the queue is idle (CreateFontsTexture).
+static const ImWchar kRanges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x0400, 0x052F, 0x2010, 0x2027, 0};
+static const char *g_font_lang, *g_font_text_lang;   // the CJK font and the text language of the uploaded atlas
+
+static const char *cjk_font_language(void) {
+    const char *l = menu_language();
+    if (!strcmp(l, "ja") || !strcmp(l, "ko") || !strcmp(l, "zh-Hans") || !strcmp(l, "zh-Hant")) return l;
+    const char *sys = plat_ui_language();
+    if (sys && !strncmp(sys, "ko", 2)) return "ko";
+    if (sys && !strncmp(sys, "zh", 2))
+        return strstr(sys, "Hant") || strstr(sys, "-TW") || strstr(sys, "-HK") || strstr(sys, "-MO") ? "zh-Hant" : "zh-Hans";
+    return "ja";
+}
+
+static int font_stale(float scale) {
+    return g_font_scale != scale || !g_font_lang || strcmp(g_font_lang, cjk_font_language()) || !g_font_text_lang ||
+           strcmp(g_font_text_lang, menu_language());
+}
 
 static int fonts_up(float scale) {
-    enum { N = sizeof kCjk / sizeof *kCjk };
     ImFontAtlas *fa = ImGui::GetIO().Fonts;
     fa->Clear();
     ImFontConfig fc;
     fc.FontDataOwnedByAtlas = false;
     fa->AddFontFromMemoryTTF((void *)roboto_ttf, (int)sizeof roboto_ttf, 26.0f * scale, &fc, kRanges);
-    uint8_t *data[N] = {};
-    ImVector<ImWchar> ranges[N];
-    int merged = 0;
-    for (int i = 0; i < N; i++) {
-        char path[512];
-        uint64_t size = 0;
-        if (!plat_font_path(kCjk[i].lang, path, sizeof path) || !(data[i] = plat_file_read(path, &size))) continue;
-        merged++;
-        ImFontGlyphRangesBuilder b;
-        b.AddText(ui_text_in("en", kCjk[i].name));
-        b.BuildRanges(&ranges[i]);
-        ImFontConfig mc;
-        mc.MergeMode = true;
-        mc.FontDataOwnedByAtlas = false;
-        fa->AddFontFromMemoryTTF(data[i], (int)size, 26.0f * scale, &mc, ranges[i].Data);
-    }
+    const char *lang = cjk_font_language();
+    const unsigned char *data = !strcmp(lang, "ko") ? cjk_ko : !strcmp(lang, "zh-Hans") ? cjk_zh_hans
+                              : !strcmp(lang, "zh-Hant") ? cjk_zh_hant : cjk_ja;
+    size_t size = !strcmp(lang, "ko") ? sizeof cjk_ko : !strcmp(lang, "zh-Hans") ? sizeof cjk_zh_hans
+                : !strcmp(lang, "zh-Hant") ? sizeof cjk_zh_hant : sizeof cjk_ja;
+    ImVector<ImWchar> ranges;
+    ImFontGlyphRangesBuilder b;
+    const char *text_lang = menu_language();
+    for (int id = 0; id < UI_TEXT_COUNT; id++) b.AddText(ui_text_in(text_lang, (UiTextId)id));
+    static const UiTextId kNames[] = {UI_MENU_LANGNAME_JA, UI_MENU_LANGNAME_KO, UI_MENU_LANGNAME_ZH_HANS, UI_MENU_LANGNAME_ZH_HANT};
+    for (UiTextId n : kNames) b.AddText(ui_text_in("en", n));
+    b.BuildRanges(&ranges);
+    ImFontConfig mc;
+    mc.MergeMode = true;
+    mc.FontDataOwnedByAtlas = false;
+    fa->AddFontFromMemoryTTF((void *)data, (int)size, 26.0f * scale, &mc, ranges.Data);
     vk_queue_lock();   // the upload submits on the queue and waits for it
     int ok = ImGui_ImplVulkan_CreateFontsTexture();
     vk_queue_unlock();
     fa->ClearInputData();   // the glyphs are in the texture: the font files and the pixels are not needed again
     fa->ClearTexData();
-    for (uint8_t *d : data) free(d);
-    rt_log("menu: font atlas at %.1f px, language names from %d of %d system fonts", 26.0f * scale, merged, (int)N);
+    rt_log("menu: font atlas at %.1f px, CJK font %s for the %s menu", 26.0f * scale, lang, text_lang);
     g_font_scale = ok ? scale : 0;
+    g_font_lang = ok ? lang : NULL;
+    g_font_text_lang = ok ? text_lang : NULL;
     return ok;
 }
 
@@ -478,6 +510,20 @@ static const char *option_name(const SettingOption &o) {
     return o.text == SETTING_LITERAL ? (o.literal ? o.literal : o.value) : menu_text(o.text);
 }
 
+// The English name of a menu language option; NULL when the row already shows it in English. A new menu language needs
+// its line here (the catalog's language names are in their own script in every row).
+static const char *menu_lang_english(const SettingOption &o) {
+    static const struct { const char *value, *name; } kNames[] = {
+        {"en", "English"}, {"ru", "Russian"}, {"ja", "Japanese"}, {"fr", "French"}, {"de", "German"}, {"it", "Italian"},
+        {"es", "Spanish"}, {"pt-BR", "Portuguese (Brazil)"}, {"nl", "Dutch"},
+        {"ko", "Korean"}, {"zh-Hans", "Chinese (Simplified)"}, {"zh-Hant", "Chinese (Traditional)"},
+    };
+    const char *english = ui_text_in("en", o.text);   // automatic
+    for (const auto &n : kNames)
+        if (!strcmp(o.value, n.value)) english = n.name;
+    return strcmp(english, option_name(o)) ? english : nullptr;
+}
+
 // The rows of one group. A choice lists the options it can take; the others and why go under its description.
 static void model_rows(const char *group) {
     enum { MAX = 32 };
@@ -506,6 +552,10 @@ static void model_rows(const char *group) {
             }
         }
         opt_desc_extra_next(extra);
+        if (!strcmp(r->key, "interface.menu_language") || !strcmp(r->key, "interface.game_language")) {
+            const SettingOption *now = settings_current(r);
+            opt_english_next(now ? menu_lang_english(*now) : nullptr);
+        }
         opt_choice_list(r->cfg, r->label, vals, names, n, r->desc, -1,
                         !strcmp(r->key, "video.vsync")           ? present_note()
                         : !strcmp(r->key, "controls.pad_layout") ? pad_layout_note()
@@ -1254,7 +1304,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     uint64_t t0 = plat_now_ns();
     if (!g_ctx_ok) make_context();
     float scale = menu_scale(t->height);
-    if (!vk_up(t) || (g_font_scale != scale && !fonts_up(scale))) {
+    if (!vk_up(t) || (font_stale(scale) && !fonts_up(scale))) {
         rt_log("menu: Dear ImGui Vulkan back end set-up failed; the menu stays closed");
         g_failed.store(1);
         set_open(0);

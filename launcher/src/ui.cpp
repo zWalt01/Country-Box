@@ -1,6 +1,8 @@
 // Country-Box launcher: the hub's screens (ui.h). Layout in units of a 1280x800 window (the Steam Deck's panel), times
 // the window's scale; everything is placed by hand and drawn with draw lists, the widgets are Dear ImGui items so the
 // controller's navigation and the mouse both work on them.
+#include "glyphs.h"
+#include "rtl.h"
 #include "ui.h"
 
 #include <algorithm>
@@ -13,13 +15,21 @@
 #include <unistd.h>
 
 #include "art.h"
+#include "i18n.h"
 #include "imgui_internal.h"
 #include "proc.h"
 #include "update.h"
+#include "path_utf8.h"
 
 #include <SDL3/SDL.h>
 
 namespace fs = std::filesystem;
+
+// A Windows path for a file:/// URL
+static std::string url_slashes(std::string s) {
+    std::replace(s.begin(), s.end(), '\\', '/');
+    return s;
+}
 using art::alpha;
 using art::mix;
 
@@ -61,20 +71,53 @@ static void buttons_new_frame() {
     g_buttons_cur.clear();
 }
 
+// s as it is to be drawn: right-to-left text reordered and joined. With a wrap width the lines are broken first, on the
+// text in reading order, so a long name continues on the next line and not the previous one.
+static std::string to_show(ImFont *f, const std::string &s, float wrap = 0) {
+    glyphs_want(s);
+    if (!rtl_needed(s)) return s;
+    std::string all = rtl_shape(s), out;
+    glyphs_want(all);
+    const char *p = all.c_str(), *end = p + all.size();
+    while (p < end) {
+        const char *nl = strchr(p, '\n'), *stop = nl ? nl : end;
+        do {
+            const char *cut = stop;
+            if (wrap > 0 && p < stop) cut = f->CalcWordWrapPositionA(1.0f, p, stop, wrap);
+            if (cut == p && p < stop) cut = p + 1;
+            while (cut < stop && (*cut & 0xC0) == 0x80) cut++;   // never inside a character
+            out += rtl_reorder(std::string(p, cut));
+            p = cut;
+            while (p < stop && *p == ' ') p++;
+            if (p < stop) out += '\n';
+        } while (p < stop);
+        if (nl) out += '\n', p = nl + 1;
+    }
+    return out;
+}
+
 // Text helpers on the window's draw list
-static void text_at(ImFont *f, ImVec2 p, ImU32 col, const std::string &s, float wrap = 0) {
-    ImVec2 sz = f->CalcTextSizeA(f->FontSize, 1e9f, wrap, s.c_str());
+// Every text the launcher draws goes through its language (i18n.h); the English line under a language's name is the
+// one that must not (g_english_only).
+static int g_english_only = 0;
+static std::string T(const std::string &text) { return g_english_only ? text : i18n::tr(text); }
+
+static void text_at(ImFont *f, ImVec2 p, ImU32 col, const std::string &text, float wrap = 0) {
+    std::string s = T(text), v = to_show(f, s, wrap);
+    if (v != s) wrap = 0;   // already broken into lines
+    ImVec2 sz = f->CalcTextSizeA(f->FontSize, 1e9f, wrap, v.c_str());
     float floor_y = 1e9f;
     for (const ImRect &b : g_buttons_prev)
         if (b.Min.x < p.x + sz.x && b.Max.x > p.x && b.Min.y > p.y && b.Min.y < p.y + sz.y) floor_y = std::min(floor_y, b.Min.y);
     if (floor_y < 1e9f) {
         ImVec4 clip(-1e9f, -1e9f, 1e9f, floor_y - 2);
-        ImGui::GetWindowDrawList()->AddText(f, f->FontSize, p, col, s.c_str(), nullptr, wrap, &clip);
+        ImGui::GetWindowDrawList()->AddText(f, f->FontSize, p, col, v.c_str(), nullptr, wrap, &clip);
     } else
-        ImGui::GetWindowDrawList()->AddText(f, f->FontSize, p, col, s.c_str(), nullptr, wrap);
+        ImGui::GetWindowDrawList()->AddText(f, f->FontSize, p, col, v.c_str(), nullptr, wrap);
 }
-static ImVec2 text_size(ImFont *f, const std::string &s, float wrap = 0) {
-    return f->CalcTextSizeA(f->FontSize, 1e9f, wrap, s.c_str());
+static ImVec2 text_size(ImFont *f, const std::string &text, float wrap = 0) {
+    std::string s = T(text), v = to_show(f, s, wrap);
+    return f->CalcTextSizeA(f->FontSize, 1e9f, v != s ? 0 : wrap, v.c_str());
 }
 static void text_center(ImFont *f, float cx, float y, ImU32 col, const std::string &s) {
     text_at(f, V(cx - text_size(f, s).x * 0.5f, y), col, s);
@@ -116,6 +159,7 @@ Ui::~Ui() {
 }
 
 void Ui::toast(const std::string &text, ImU32 col) {
+    glyphs_want(text);
     toast_ = text;
     toast_col_ = col;
     toast_until_ = t_ + 4.0f;
@@ -156,9 +200,9 @@ bool Ui::button(const char *id, const char *label, ImVec2 pos, ImVec2 size, ImU3
     dl->AddRect(mn, mx, mix(base, IM_COL32(0, 0, 0, 255), 0.45f), r, 0, 2 * s_);
     ImFont *f = font ? font : fonts.body;
     ImU32 tc = !enabled ? IM_COL32(150, 160, 150, 255) : luminance(col) > 0.55f ? art::kInk : art::kCream;
-    std::string l = label;
+    std::string l = i18n::tr(label);
     ImVec2 ts = text_size(f, l);
-    dl->AddText(f, f->FontSize, V(mn.x + (size.x - ts.x) * 0.5f, mn.y + (size.y - ts.y) * 0.5f), tc, l.c_str());   // its own label
+    dl->AddText(f, f->FontSize, V(mn.x + (size.x - ts.x) * 0.5f, mn.y + (size.y - ts.y) * 0.5f), tc, to_show(f, l).c_str());   // its own label
     return pressed && enabled;
 }
 
@@ -177,6 +221,7 @@ void Ui::frame(float scale, float t) {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
     art::background(ImGui::GetBackgroundDrawList(), V(0, 0), W, s_, t_);
+    i18n::poll();   // the language a game's F1 menu may have changed
     if (lib_.poll_running()) toast("The game closed.", art::kInfo);
     if (checker_ && checker_->done()) {
         update_info_ = checker_->info();
@@ -186,7 +231,7 @@ void Ui::frame(float scale, float t) {
             update_ini_value(lib_.home(), "declined") != update_info_.version)
             show_update_ask();
         else if (!update_info_.err.empty() && tab_ == Tab::About)
-            toast("Update check failed: " + update_info_.err, art::kBad);
+            toast(i18n::trf("Update check failed: {}", {update_info_.err}), art::kBad);
     }
     if (update_ && update_->done()) {
         update_outcome_ = {update_->ok, update_->cancelled, update_->err, update_->from_version, update_->to_version,
@@ -228,7 +273,7 @@ void Ui::frame(float scale, float t) {
     if (flow_ == Flow::None) {
         int dir = (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false)) -
                   (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false));
-        if (dir) set_tab((Tab)(((int)tab_ + dir + 3) % 3));
+        if (dir) set_tab((Tab)(((int)tab_ + dir + 4) % 4));
     }
 
     float header_h = 150 * s_, tabs_y = 160 * s_, content_y = 244 * s_, footer_h = 58 * s_;
@@ -238,6 +283,7 @@ void Ui::frame(float scale, float t) {
         draw_tabs(tabs_y);
         if (tab_ == Tab::Games) draw_games(cmn, cmx);
         else if (tab_ == Tab::Settings) draw_settings(cmn, cmx);
+        else if (tab_ == Tab::Language) draw_language(cmn, cmx);
         else draw_about(cmn, cmx);
     } else {
         ImVec2 fmn(std::max(40 * s_, W.x * 0.5f - 600 * s_), tabs_y), fmx(std::min(W.x - 40 * s_, W.x * 0.5f + 600 * s_), W.y - footer_h - 10 * s_);
@@ -299,19 +345,25 @@ void Ui::draw_header(ImVec2 mn, ImVec2 mx) {
 }
 
 void Ui::draw_tabs(float y) {
-    static const char *names[] = {"Games", "Settings", "About"};
-    float W = ImGui::GetIO().DisplaySize.x, bw = 200 * s_, bh = 58 * s_, gap = 18 * s_;
-    float x = (W - (3 * bw + 2 * gap)) * 0.5f;
+    // The Language tab is named in the system's language, whatever the launcher is in, so it can be found.
+    std::string names[] = {i18n::tr("Games"), i18n::tr("Settings"), i18n::tab_label(), i18n::tr("About")};
+    float W = ImGui::GetIO().DisplaySize.x, bh = 58 * s_, gap = 18 * s_, bw[4], total = 3 * gap;
+    for (int i = 0; i < 4; i++) {
+        bw[i] = std::max(200 * s_ * (i == 2 ? 1.0f : 0.8f), text_size(fonts.big, names[i]).x + 50 * s_);
+        total += bw[i];
+    }
+    float x = (W - total) * 0.5f;
     ImDrawList *dl = ImGui::GetWindowDrawList();
     art::pad_glyph(dl, V(x - 46 * s_, y + bh * 0.5f), 17 * s_, "LB", alpha(art::kCream, 0.8f), fonts.small, 18 * s_);
-    art::pad_glyph(dl, V(x + 3 * bw + 2 * gap + 46 * s_, y + bh * 0.5f), 17 * s_, "RB", alpha(art::kCream, 0.8f), fonts.small, 18 * s_);
+    art::pad_glyph(dl, V(x + total + 46 * s_, y + bh * 0.5f), 17 * s_, "RB", alpha(art::kCream, 0.8f), fonts.small, 18 * s_);
     int keep = focus_;   // the tabs never take the first focus: the tab's own content does
     focus_ = 0;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         bool sel = (int)tab_ == i;
         char id[16];
         snprintf(id, sizeof id, "##tab%d", i);
-        if (button(id, names[i], V(x + i * (bw + gap), y), V(bw, bh), sel ? art::kBanana : kButton, true, fonts.big)) set_tab((Tab)i);
+        if (button(id, names[i].c_str(), V(x, y), V(bw[i], bh), sel ? art::kBanana : kButton, true, fonts.big)) set_tab((Tab)i);
+        x += bw[i] + gap;
     }
     if (focus_ == 0) focus_ = keep;
 }
@@ -355,7 +407,7 @@ void Ui::draw_toast(ImVec2, ImVec2 mx) {
     ImVec2 p(mx.x * 0.5f - ts.x * 0.5f - 24 * s_, mx.y - 150 * s_);
     dl->AddRectFilled(p, V(p.x + ts.x + 48 * s_, p.y + ts.y + 28 * s_), alpha(IM_COL32(20, 26, 20, 240), a), 16 * s_);
     dl->AddRect(p, V(p.x + ts.x + 48 * s_, p.y + ts.y + 28 * s_), alpha(toast_col_, a), 16 * s_, 0, 3 * s_);
-    dl->AddText(fonts.body, fonts.body->FontSize, V(p.x + 24 * s_, p.y + 14 * s_), alpha(art::kCream, a), toast_.c_str(), nullptr, 700 * s_);
+    dl->AddText(fonts.body, fonts.body->FontSize, V(p.x + 24 * s_, p.y + 14 * s_), alpha(art::kCream, a), to_show(fonts.body, i18n::tr(toast_), 700 * s_).c_str(), nullptr, 700 * s_);
 }
 
 void Ui::draw_running(ImVec2 mn, ImVec2 mx) {
@@ -366,8 +418,8 @@ void Ui::draw_running(ImVec2 mn, ImVec2 mx) {
         if (g.pid > 0) name = g.manifest ? g.manifest->name : g.id;
     ImVec2 c((mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f);
     art::spinner(dl, V(c.x, c.y - 60 * s_), 34 * s_, t_, art::kBanana, 7 * s_);
-    std::string l1 = name + " is running", l2 = "Close the game to come back here.";
-    dl->AddText(fonts.big, fonts.big->FontSize, V(c.x - text_size(fonts.big, l1).x * 0.5f, c.y), art::kCream, l1.c_str());
+    std::string l1 = i18n::trf("{} is running", {name}), l2 = i18n::tr("Close the game to come back here.");
+    dl->AddText(fonts.big, fonts.big->FontSize, V(c.x - text_size(fonts.big, l1).x * 0.5f, c.y), art::kCream, to_show(fonts.big, l1).c_str());
     dl->AddText(fonts.body, fonts.body->FontSize, V(c.x - text_size(fonts.body, l2).x * 0.5f, c.y + 52 * s_), alpha(art::kCream, 0.8f), l2.c_str());
 }
 
@@ -388,6 +440,23 @@ void Ui::draw_games(ImVec2 mn, ImVec2 mx) {
     float cw = 452 * s_, gap = 56 * s_, n = (float)games.size();
     float x = (mn.x + mx.x - (n * cw + (n - 1) * gap)) * 0.5f;
     for (size_t i = 0; i < games.size(); i++) draw_card(games[i], V(x + i * (cw + gap), mn.y), V(x + i * (cw + gap) + cw, mx.y - 14 * s_), i == 0);
+}
+
+// The line under a game's name, in the launcher's language (library.cpp writes it in English, which --status prints).
+static std::string localized_detail(const Game &g) {
+    using namespace i18n;
+    switch (g.state) {
+    case GameState::CopyMissing: return trf("Your copy isn't at {} anymore. Connect its drive or add it again.", {g.copy});
+    case GameState::NeedsShaders:
+        return tr(g.detail.find("first start") != std::string::npos
+                      ? "Shaders get prepared when you press PLAY (first start; about a minute, only once)."
+                      : "Shaders get prepared when you press PLAY (the shader lists changed; about a minute, only once).");
+    case GameState::Ready: {
+        std::string v = g.manifest ? g.manifest->version : "?";
+        return g.copy_checked.empty() ? trf("Version {} checked.", {v}) : trf("Version {} checked on {}.", {v, g.copy_checked.substr(0, 10)});
+    }
+    default: return tr(g.detail);
+    }
 }
 
 void Ui::draw_card(Game &g, ImVec2 mn, ImVec2 mx, bool) {
@@ -416,7 +485,7 @@ void Ui::draw_card(Game &g, ImVec2 mn, ImVec2 mx, bool) {
     std::string name = g.manifest ? g.manifest->name : g.id;
     text_at(fonts.big, V(mn.x + pad, y), art::kCream, name, w - 2 * pad);
     y += text_size(fonts.big, name, w - 2 * pad).y + 8 * s_;
-    text_at(fonts.small, V(mn.x + pad, y), alpha(art::kCream, 0.78f), g.detail, w - 2 * pad);
+    text_at(fonts.small, V(mn.x + pad, y), alpha(art::kCream, 0.78f), localized_detail(g), w - 2 * pad);
     // actions
     float bh = 66 * s_, bw = w - 2 * pad, by = mx.y - pad - bh;
     bool has_copy = !g.copy.empty();
@@ -467,17 +536,17 @@ void Ui::draw_card(Game &g, ImVec2 mn, ImVec2 mx, bool) {
                 start_import(g.id);
             if (button(("##change" + g.id).c_str(), "Change copy", V(mn.x + pad + half + 12 * s_, sy), V(half, sec_h),
                        IM_COL32(70, 54, 30, 255), !lib_.any_running(), fonts.body))
-                open_browse(g.id, fs::path(g.copy).parent_path().string());
+                open_browse(g.id, path_utf8(fs::path(g.copy).parent_path()));
         } else if (shaders_state) {
             if (button(sid.c_str(), "Prepare shaders", V(mn.x + pad, sy), V(half, sec_h), IM_COL32(70, 54, 30, 255),
                        !lib_.any_running(), fonts.body))
                 start_prepare(g.id, true);
             if (button(("##change" + g.id).c_str(), "Change copy", V(mn.x + pad + half + 12 * s_, sy), V(half, sec_h),
                        IM_COL32(70, 54, 30, 255), !lib_.any_running(), fonts.body))
-                open_browse(g.id, fs::path(g.copy).parent_path().string());
+                open_browse(g.id, path_utf8(fs::path(g.copy).parent_path()));
         } else if (button(sid.c_str(), "Change copy", V(mn.x + pad, sy), V(bw, sec_h), IM_COL32(70, 54, 30, 255), !lib_.any_running(),
                           fonts.body))
-            open_browse(g.id, fs::path(g.copy).parent_path().string());
+            open_browse(g.id, path_utf8(fs::path(g.copy).parent_path()));
     }
 }
 
@@ -490,20 +559,20 @@ void Ui::open_browse(const std::string &game, const std::string &dir) {
     const char *home = getenv("HOME");
     if (home) places_.push_back({"Home", home});
     std::error_code ec;
-    std::string user = home ? fs::path(home).filename().string() : "";
+    std::string user = home ? path_utf8(fs::path(home).filename()) : "";
     for (const char *root : {"/run/media", "/media"}) {
         for (auto it = fs::directory_iterator(fs::path(root) / user, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
-            if (it->is_directory(ec)) places_.push_back({"Drive: " + it->path().filename().string(), it->path().string()});
+            if (it->is_directory(ec)) places_.push_back({i18n::trf("Drive: {}", {path_utf8(it->path().filename())}), path_utf8(it->path())});
         ec.clear();
         for (auto it = fs::directory_iterator(root, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
-            if (it->is_directory(ec) && it->path().filename() != user && it->path().filename().string().find("mmcblk") == 0)
-                places_.push_back({"SD card", it->path().string()});
+            if (it->is_directory(ec) && it->path().filename() != user && path_utf8(it->path().filename()).find("mmcblk") == 0)
+                places_.push_back({"SD card", path_utf8(it->path())});
         ec.clear();
     }
     for (auto it = fs::directory_iterator("/mnt", ec); !ec && it != fs::directory_iterator(); it.increment(ec))
-        if (it->is_directory(ec) && !fs::is_empty(it->path(), ec)) places_.push_back({"Drive: " + it->path().filename().string(), it->path().string()});
+        if (it->is_directory(ec) && !fs::is_empty(it->path(), ec)) places_.push_back({i18n::trf("Drive: {}", {path_utf8(it->path().filename())}), path_utf8(it->path())});
     for (auto &g : lib_.games())
-        if (!g.copy.empty()) places_.push_back({"Next to your other copy", fs::path(g.copy).parent_path().string()});
+        if (!g.copy.empty()) places_.push_back({"Next to your other copy", path_utf8(fs::path(g.copy).parent_path())});
     std::string start = dir;
     if (start.empty() || !fs::is_directory(start, ec)) start = home ? home : "/";
     list_dir(start);
@@ -512,7 +581,7 @@ void Ui::open_browse(const std::string &game, const std::string &dir) {
 
 void Ui::list_dir(const std::string &dir) {
     std::error_code ec;
-    dir_ = fs::weakly_canonical(dir, ec).string();
+    dir_ = path_utf8(fs::weakly_canonical(dir, ec));
     if (dir_.empty()) dir_ = dir;
     snprintf(path_buf_, sizeof path_buf_, "%s", dir_.c_str());
     list_top_ = true;
@@ -521,12 +590,12 @@ void Ui::list_dir(const std::string &dir) {
     for (auto it = fs::directory_iterator(dir_, fs::directory_options::skip_permission_denied, ec); !ec && it != fs::directory_iterator();
          it.increment(ec)) {
         std::error_code e2;
-        std::string name = it->path().filename().string();
+        std::string name = path_utf8(it->path().filename());
         if (name.empty() || name[0] == '.' || !it->is_directory(e2)) continue;
-        Entry e{name, it->path().string(), "", false};
+        Entry e{name, path_utf8(it->path()), "", false};
         if (fs::is_directory(it->path() / "exefs", e2) && fs::is_directory(it->path() / "romfs", e2)) {
             e.copy = true;
-            std::string tid = npdm_title_id((it->path() / "exefs").string());
+            std::string tid = npdm_title_id(path_utf8(it->path() / "exefs"));
             for (auto &id : manifest_games())
                 if (const Manifest *m = manifest_get(id); m && m->title_id == tid) e.game = id;
         }
@@ -554,12 +623,12 @@ void Ui::draw_browse(ImVec2 mn, ImVec2 mx) {
         shadow_text(fonts.title, V(x, y), art::kBanana, "Import a build", 2 * s_);
         y += fonts.title->FontSize + 2 * s_;
         text_at(fonts.body, V(x, y), art::kCream,
-                std::string("of ") + (m ? m->name : flow_game_) + ", made on another of your computers. Choose its folder.",
+                i18n::trf("of {}, made on another of your computers. Choose its folder.", {m ? m->name : flow_game_}),
                 mx.x - x - pad);
     } else {
         shadow_text(fonts.title, V(x, y), art::kBanana, "Add your copy", 2 * s_);
         y += fonts.title->FontSize + 2 * s_;
-        text_at(fonts.body, V(x, y), art::kCream, std::string("of ") + (m ? m->name : flow_game_) + ". Choose the folder that holds exefs and romfs.",
+        text_at(fonts.body, V(x, y), art::kCream, i18n::trf("of {}. Choose the folder that holds exefs and romfs.", {m ? m->name : flow_game_}),
                 mx.x - x - pad);
     }
     y += fonts.body->FontSize + 18 * s_;
@@ -591,7 +660,18 @@ void Ui::draw_browse(ImVec2 mn, ImVec2 mx) {
     ImGui::PushStyleColor(ImGuiCol_Text, art::kCream);
     ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, alpha(art::kBanana, 0.4f));
     ImGui::SetNextItemWidth(fw);
+    glyphs_want(path_buf_);
+    std::string path_shown = to_show(fonts.body, path_buf_);
+    bool overlay = path_shown != path_buf_ && ImGui::GetActiveID() != ImGui::GetID("##path");
+    if (overlay) ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32_BLACK_TRANS);
     bool entered = ImGui::InputText("##path", path_buf_, sizeof path_buf_, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+    if (overlay) {
+        ImGui::PopStyleColor();
+        ImVec2 t0 = ImGui::GetItemRectMin(), t1 = ImGui::GetItemRectMax(), pad = ImGui::GetStyle().FramePadding;
+        dl->PushClipRect(t0, t1, true);
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), V(t0.x + pad.x, t0.y + pad.y), art::kCream, path_shown.c_str());
+        dl->PopClipRect();
+    }
     if (ImGui::IsItemFocused() && nav_visible() && !ImGui::IsItemActive())
         dl->AddRect(V(lx - 3 * s_, ly - 3 * s_), V(lx + fw + 3 * s_, ly + fh + 3 * s_), art::kBanana, 15 * s_, 0, 3.5f * s_);
     ImGui::PopStyleColor(6);
@@ -641,21 +721,25 @@ void Ui::draw_browse(ImVec2 mn, ImVec2 mx) {
         ImGui::SetCursorScreenPos(p);
         bool pressed = ImGui::InvisibleButton(id.c_str(), V(rw, rh), ImGuiButtonFlags_EnableNav) && !list_dragged_;
         if (focus_take()) ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow()), GImGui->NavHighlightItemUnderNav = true;
+        if (!ImGui::IsItemVisible()) {   // scrolled out: don't draw it, or ask for its characters
+            ImGui::SetCursorScreenPos(V(p.x - 8 * s_, p.y + rh + 4 * s_));
+            return pressed;
+        }
         bool hot = (ImGui::IsItemHovered() && !list_dragged_) || (ImGui::IsItemFocused() && nav_visible());
         ImDrawList *cl = ImGui::GetWindowDrawList();
         if (hot) cl->AddRectFilled(p, V(p.x + rw, p.y + rh), IM_COL32(246, 201, 69, 50), 12 * s_), cl->AddRect(p, V(p.x + rw, p.y + rh), art::kBanana, 12 * s_, 0, 3 * s_);
         art::icon_folder(cl, V(p.x + 14 * s_, p.y + 14 * s_), V(p.x + 50 * s_, p.y + rh - 14 * s_), e && (e->copy || (browse_import_ && e->build)) ? art::kBanana : IM_COL32(196, 160, 96, 255));
-        cl->AddText(fonts.body, fonts.body->FontSize, V(p.x + 64 * s_, p.y + (rh - fonts.body->FontSize) * 0.5f), art::kCream, label.c_str());
+        cl->AddText(fonts.body, fonts.body->FontSize, V(p.x + 64 * s_, p.y + (rh - fonts.body->FontSize) * 0.5f), art::kCream, to_show(fonts.body, label).c_str());
         if (e && e->copy && !browse_import_ && !browse_library_) {
             const Manifest *gm = e->game.empty() ? nullptr : manifest_get(e->game);
-            std::string tag = gm ? "Game copy: " + gm->name : "Game copy (not a supported game)";
+            std::string tag = gm ? i18n::trf("Game copy: {}", {gm->name}) : i18n::tr("Game copy (not a supported game)");
             ImVec2 ts = text_size(fonts.small, tag);
             ImVec2 t0(p.x + rw - ts.x - 34 * s_, p.y + (rh - ts.y) * 0.5f - 5 * s_);
             cl->AddRectFilled(t0, V(t0.x + ts.x + 22 * s_, t0.y + ts.y + 10 * s_), gm ? IM_COL32(70, 120, 40, 255) : IM_COL32(110, 70, 30, 255), 20 * s_);
             cl->AddText(fonts.small, fonts.small->FontSize, V(t0.x + 11 * s_, t0.y + 5 * s_), art::kCream, tag.c_str());
         }
         if (e && e->build && browse_import_) {
-            std::string tag = "Country-Box build";
+            std::string tag = i18n::tr("Country-Box build");
             ImVec2 ts = text_size(fonts.small, tag);
             ImVec2 t0(p.x + rw - ts.x - 34 * s_, p.y + (rh - ts.y) * 0.5f - 5 * s_);
             cl->AddRectFilled(t0, V(t0.x + ts.x + 22 * s_, t0.y + ts.y + 10 * s_), IM_COL32(70, 120, 40, 255), 20 * s_);
@@ -665,7 +749,7 @@ void Ui::draw_browse(ImVec2 mn, ImVec2 mx) {
         return pressed;
     };
     ImGui::SetCursorPos(V(0, 8 * s_));   // the child's own coordinates, so the rows move with its scroll
-    if (dir_ != "/" && row("##up", "..  (up one folder)", nullptr)) go = fs::path(dir_).parent_path().string();
+    if (dir_ != "/" && row("##up", i18n::tr("..  (up one folder)"), nullptr)) go = path_utf8(fs::path(dir_).parent_path());
     for (size_t i = 0; i < entries_.size(); i++) {
         if (row("##d" + std::to_string(i), entries_[i].name, &entries_[i])) {
             if (!browse_import_ && !browse_library_ && entries_[i].copy) start_check(flow_game_, entries_[i].path);
@@ -674,7 +758,7 @@ void Ui::draw_browse(ImVec2 mn, ImVec2 mx) {
     }
     if (entries_.empty())
         ImGui::GetWindowDrawList()->AddText(fonts.small, fonts.small->FontSize, V(lx + 24 * s_, ImGui::GetCursorScreenPos().y + 12 * s_), art::kMuted,
-                                             browse_note_.empty() ? "No folders here." : browse_note_.c_str());
+                                             i18n::tr(browse_note_.empty() ? std::string("No folders here.") : browse_note_).c_str());
     ImGui::Dummy(V(1, 8 * s_));
     ImGui::EndChild();
     ImGui::PopStyleVar(3);
@@ -777,9 +861,9 @@ void Ui::browse_go(const std::string &text) {
         if (const char *h = getenv("HOME")) p = h + p.substr(1);
     if (p.empty()) return;
     std::error_code ec;
-    if (fs::is_regular_file(p, ec)) p = fs::path(p).parent_path().string();   // a file inside the folder: its folder
+    if (fs::is_regular_file(p, ec)) p = path_utf8(fs::path(p).parent_path());   // a file inside the folder: its folder
     if (!fs::is_directory(p, ec)) {
-        toast("That folder doesn't exist: " + p, IM_COL32(150, 90, 40, 255));
+        toast(i18n::trf("That folder doesn't exist: {}", {p}), IM_COL32(150, 90, 40, 255));
         snprintf(path_buf_, sizeof path_buf_, "%s", dir_.c_str());
         return;
     }
@@ -834,8 +918,8 @@ void Ui::migration_choice(const std::string &what) {
     if (what == "keep") {
         std::string err;
         if (keep_library_here(migration_, err))
-            toast("Your library stays in " + migration_.from + ". You can move it any time: About, Move library.", art::kGood);
-        else toast("Your library stays where it is, but that choice could not be saved: " + err, art::kBad);
+            toast(i18n::trf("Your library stays in {}. You can move it any time: About, Move library.", {migration_.from}), art::kGood);
+        else toast(i18n::trf("Your library stays where it is, but that choice could not be saved: {}", {err}), art::kBad);
     }
     // keep or later: the old place stays this run's base (main set it)
     migration_ = Migration();
@@ -874,8 +958,8 @@ void Ui::draw_choose(ImVec2 mn, ImVec2 mx) {
     float cx = (mn.x + mx.x) * 0.5f, pad = 40 * s_, y = mn.y + 34 * s_, wrap = mx.x - mn.x - 2 * pad;
     text_center(fonts.title, cx, y, art::kBanana, "New: Country-Box in one folder");
     y += fonts.title->FontSize + 16 * s_;
-    std::string intro = "This version can keep everything (your games, builds, saves and settings) together in one folder you choose, "
-                        "so it is tidier and easy to back up or remove. Right now it is in " + migration_.from + ".";
+    std::string intro = i18n::trf("This version can keep everything (your games, builds, saves and settings) together in one folder you choose, "
+                                  "so it is tidier and easy to back up or remove. Right now it is in {}.", {migration_.from});
     text_center(fonts.body, cx, y, art::kCream, intro, wrap);
     y += text_size(fonts.body, intro, wrap).y + 18 * s_;
     std::string safe = "Your saves are safe: before anything moves, a copy of them goes to your Desktop, and they move with your games too.";
@@ -913,7 +997,8 @@ void Ui::draw_moving(ImVec2 mn, ImVec2 mx) {
                      : "Moving your library");
     if (mig && !done) {   // why it moves at all: the player's answer on the first start of 1.0.7
         y += fonts.title->FontSize + 12 * s_;
-        text_center(fonts.small, cx, y, art::kMuted, "From " + migration_.from + (m.to.empty() ? std::string() : " to " + m.to) + ".", wrap);
+        text_center(fonts.small, cx, y, art::kMuted,
+                    m.to.empty() ? i18n::trf("From {}.", {migration_.from}) : i18n::trf("From {} to {}.", {migration_.from, m.to}), wrap);
     }
     y += fonts.title->FontSize + 30 * s_;
     if (!done) {
@@ -924,7 +1009,7 @@ void Ui::draw_moving(ImVec2 mn, ImVec2 mx) {
             if (frac > 0) dl->AddRectFilled(V(bx, y), V(bx + std::max(bh, bw * frac), y + bh), art::kBanana, bh * 0.5f);
             dl->AddRect(V(bx, y), V(bx + bw, y + bh), kPanelEdge, bh * 0.5f, 0, 3 * s_);
             y += bh + 24 * s_;
-            text_center(fonts.body, cx, y, art::kCream, human_bytes((double)d) + " of " + human_bytes((double)t));
+            text_center(fonts.body, cx, y, art::kCream, i18n::trf("{} of {}", {human_bytes((double)d), human_bytes((double)t)}));
         } else {
             art::spinner(dl, V(cx, y + 20 * s_), 30 * s_, t_, art::kBanana, 6 * s_);
             y += 70 * s_;
@@ -1004,10 +1089,8 @@ void Ui::draw_checking(ImVec2 mn, ImVec2 mx) {
     std::string line;
     if (job_->phase.load() <= VerifyJob::Listing) line = "Looking at the files…";
     else {
-        char t[160];
-        snprintf(t, sizeof t, "%s of %s  ·  %d of %d files", human_bytes((double)done).c_str(), human_bytes((double)total).c_str(),
-                 job_->files_done.load(), job_->files_total.load());
-        line = t;
+        line = i18n::trf("{} of {}  ·  {} of {} files", {human_bytes((double)done), human_bytes((double)total),
+                                                      std::to_string(job_->files_done.load()), std::to_string(job_->files_total.load())});
     }
     text_center(fonts.body, cx, y, art::kCream, line);
     y += fonts.body->FontSize + 12 * s_;
@@ -1126,9 +1209,12 @@ void Ui::draw_prepare(ImVec2 mn, ImVec2 mx) {
         if (stage == PrepareJob::Preflight && prep_->stage_total.load() <= 1 && prep_->stage_done.load() == 0) prep_t0 = t_;
         double elapsed = std::max(0.0, t_ - prep_t0);
         double eta = prep_->eta_s.load();
-        char ts[128];
-        if (eta >= 0) snprintf(ts, sizeof ts, "%d:%02d elapsed  ·  about %d:%02d left", (int)elapsed / 60, (int)elapsed % 60, (int)eta / 60, (int)eta % 60);
-        else snprintf(ts, sizeof ts, "%d:%02d elapsed", (int)elapsed / 60, (int)elapsed % 60);
+        auto mmss = [](double v) {
+            char b[16];
+            snprintf(b, sizeof b, "%d:%02d", (int)v / 60, (int)v % 60);
+            return std::string(b);
+        };
+        std::string ts = eta >= 0 ? i18n::trf("{} elapsed  ·  about {} left", {mmss(elapsed), mmss(eta)}) : i18n::trf("{} elapsed", {mmss(elapsed)});
         text_center(fonts.small, cx, time_y, art::kMuted, ts);
         std::string line = prep_->line();
         if (text_size(fonts.small, line).x > bar_w) {   // one line: shortened at a character boundary
@@ -1186,10 +1272,14 @@ void Ui::draw_prep_notice(ImVec2 mn, ImVec2 mx) {
     ImGui::PopFont();
     ImGui::PushFont(fonts.body);
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextUnformatted(out.headline.c_str());
+    glyphs_want(out.headline);
+    glyphs_want(out.explain);
+    glyphs_want(out.hint);
+    glyphs_want(out.log);
+    ImGui::TextUnformatted(to_show(fonts.big, out.headline, ImGui::GetContentRegionAvail().x).c_str());
     ImGui::PopFont();
     ImGui::PushFont(fonts.small);
-    if (!out.explain.empty()) ImGui::TextColored(ImColor(art::kMuted), "%s", out.explain.c_str());
+    if (!out.explain.empty()) ImGui::TextColored(ImColor(art::kMuted), "%s", to_show(fonts.small, out.explain, ImGui::GetContentRegionAvail().x).c_str());
     ImGui::PopTextWrapPos();
     if (!out.hint.empty()) {
         ImGui::Spacing();
@@ -1204,7 +1294,7 @@ void Ui::draw_prep_notice(ImVec2 mn, ImVec2 mx) {
     }
     if (!out.log.empty()) {
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(ImColor(alpha(art::kCream, 0.55f)), "Log: %s", out.log.c_str());
+        ImGui::TextColored(ImColor(alpha(art::kCream, 0.55f)), "%s", to_show(fonts.small, "Log: " + out.log, ImGui::GetContentRegionAvail().x).c_str());
         ImGui::PopTextWrapPos();
     }
     ImGui::PopFont();
@@ -1308,13 +1398,14 @@ void Ui::draw_result(ImVec2 mn, ImVec2 mx) {
     }
     if (ok) {   // what was checked, one line each
         const Manifest *m = r.matched ? r.matched : manifest_get(result_game_);
-        char t[160];
-        snprintf(t, sizeof t, "All %d files present and identical to the original (%s, checked in %.0f s)", m ? (int)m->files.size() : 0,
-                 human_bytes(m ? (double)m->bytes : 0).c_str(), std::max(1.0, r.seconds));
+        char secs[16];
+        snprintf(secs, sizeof secs, "%.0f", std::max(1.0, r.seconds));
+        std::string t = i18n::trf("All {} files present and identical to the original ({}, checked in {} s)",
+                                  {std::to_string(m ? (int)m->files.size() : 0), human_bytes(m ? (double)m->bytes : 0), secs});
         std::string lines[] = {
-            "It is " + (m ? m->name : result_game_) + " (title " + r.title_id + ")",
-            "Version " + (m ? m->version : std::string("?")) +
-                (m && m->version != "1.0.0" ? ": the base game with its update applied" : ": the base game, no update applied"),
+            i18n::trf("It is {} (title {})", {m ? m->name : result_game_, r.title_id}),
+            i18n::trf(m && m->version != "1.0.0" ? "Version {}: the base game with its update applied" : "Version {}: the base game, no update applied",
+                      {m ? m->version : std::string("?")}),
             t,
             "Nothing was changed: Country-Box only reads your copy",
         };
@@ -1326,7 +1417,7 @@ void Ui::draw_result(ImVec2 mn, ImVec2 mx) {
         }
         y += 4 * s_;
     }
-    std::string where = "Folder: " + (r.root.empty() ? result_path_ : r.root);
+    std::string where = i18n::trf("Folder: {}", {r.root.empty() ? result_path_ : r.root});
     text_at(fonts.small, V(tx, y), art::kMuted, where, wrap);
     y += text_size(fonts.small, where, wrap).y + 16 * s_;
     if (!r.details.empty()) {
@@ -1362,7 +1453,7 @@ void Ui::draw_result(ImVec2 mn, ImVec2 mx) {
     float bx = mx.x - pad;
     if (r.kind == VerifyResult::OtherGame) {
         const Manifest *o = manifest_get(r.other_game);
-        std::string l = "Add to " + std::string(r.other_game == "dkctf" ? "Tropical Freeze" : "Returns HD");
+        std::string l = i18n::trf("Add to {}", {r.other_game == "dkctf" ? "Tropical Freeze" : "Returns HD"});
         bx -= 380 * s_;
         if (button("##other", l.c_str(), V(bx, by), V(380 * s_, bh), art::kBanana, true, fonts.big)) {
             std::string other = r.other_game, path = r.root;
@@ -1374,7 +1465,7 @@ void Ui::draw_result(ImVec2 mn, ImVec2 mx) {
     }
     bx -= 340 * s_;
     if (button("##again", "Choose another folder", V(bx, by), V(340 * s_, bh), r.kind == VerifyResult::OtherGame ? kButton : art::kBanana, true, fonts.big))
-        open_browse(result_game_, fs::path(r.root.empty() ? result_path_ : r.root).parent_path().string());
+        open_browse(result_game_, path_utf8(fs::path(r.root.empty() ? result_path_ : r.root).parent_path()));
     bx -= 24 * s_ + 200 * s_;
     if (button("##close", "Cancel", V(bx, by), V(200 * s_, bh), IM_COL32(90, 60, 34, 255), true, fonts.big)) finish_flow();
 }
@@ -1430,7 +1521,7 @@ void Ui::restart_launcher() {
     // --home only when this run had it: otherwise the new launcher finds the same folders by itself (and may move them)
     std::vector<std::string> argv = {exe};
     if (launcher_home_fixed()) argv.push_back("--home"), argv.push_back(lib_.home());
-    pid_t pid = proc_spawn(argv, fs::path(exe).parent_path().string(), lib_.home() + "/logs/launcher.log");
+    pid_t pid = proc_spawn(argv, path_utf8(fs::path(exe).parent_path()), lib_.home() + "/logs/launcher.log");
     if (pid > 0) quit_ = true;
     else toast("The new launcher could not be started (" + exe + ").", art::kBad);
 }
@@ -1756,8 +1847,8 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
             dl->AddText(fonts.small, fonts.small->FontSize, V(lx + 9 * s_, ty + 1 * s_), c, t);
             lx += ts.x + 28 * s_;
         };
-        if (row["restart"].truthy()) chip("next start", art::kInfo);
-        if (row["set_by_env"].truthy()) chip("set outside", art::kWarn);
+        if (row["restart"].truthy()) chip(i18n::tr("next start"), art::kInfo);
+        if (row["set_by_env"].truthy()) chip(i18n::tr("set outside"), art::kWarn);
         // the value box
         float vcy = (v0.y + v1.y) * 0.5f;
         std::string shown;
@@ -1777,7 +1868,7 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
             shown = row["value"].s();
             for (size_t k = 0; k < opts.size(); k++)
                 if (opts[k]["value"].s() == row["value"].s()) shown = opts[k]["label"].s();
-            if (!row["unavailable"].is_null()) shown = "Not available yet";
+            if (!row["unavailable"].is_null()) shown = i18n::tr("Not available yet");
             ImVec2 ts = text_size(fonts.body, shown);
             dl->AddRectFilled(v0, v1, IM_COL32(0, 0, 0, 110), 10 * s_);
             dl->AddText(fonts.body, fonts.body->FontSize, V((v0.x + v1.x - ts.x) * 0.5f, vcy - ts.y * 0.5f), tc, shown.c_str());
@@ -1854,6 +1945,74 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
 
 // ---- about
 
+// ---- language
+
+void Ui::choose_language(const std::string &choice) {
+    i18n::select(choice);   // writes <home>/language: the games' F1 menu reads that same file when the launcher starts them
+    // A game started outside the launcher has no such file: keep its mp4.ini in step (interface.menu_language), for the
+    // ones built here. A build too old to know the setting just refuses it.
+    for (Game &g : lib_.games()) {
+        if (g.exe.empty()) continue;
+        Json ans;
+        std::string err;
+        lib_.settings_set(g, {"interface.menu_language=" + i18n::choice()}, ans, &err);
+    }
+    toast(i18n::tr("Language saved. The games already prepared use it from their next start."), art::kGood);
+}
+
+void Ui::draw_language(ImVec2 mn, ImVec2 mx) {
+    float W = mx.x - mn.x, pw = std::min(1100 * s_, W - 80 * s_);
+    ImVec2 pmn((mn.x + mx.x - pw) * 0.5f, mn.y), pmx(pmn.x + pw, mx.y - 14 * s_);
+    panel(pmn, pmx, s_);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    float pad = 30 * s_, x = pmn.x + pad, y = pmn.y + 22 * s_, wrap = pw - 2 * pad;
+    shadow_text(fonts.title, V(x, y), art::kBanana, i18n::tr("Launcher language"), 2 * s_);
+    y += fonts.title->FontSize + 8 * s_;
+    std::string desc = i18n::tr("Choose the language of this launcher. The games start in it too, when they have it; the menu inside the game (F1) follows where it can.");
+    text_at(fonts.small, V(x, y), art::kCream, desc, wrap);
+    y += text_size(fonts.small, desc, wrap).y + 18 * s_;
+    // Automatic first, then each language by its own name with the English one under it
+    struct Item {
+        std::string code, main, english;
+    };
+    std::vector<Item> items = {{"auto", i18n::tr("Automatic (system language)"), "Automatic (system language)"}};
+    for (const i18n::Language &l : i18n::languages()) items.push_back({l.code, l.native, l.english});
+    // Automatic across the first row, the languages in four columns under it
+    const int cols = 4;
+    float gap = 10 * s_, cw = (wrap - (cols - 1) * gap) / cols, ch = 62 * s_;
+    for (size_t i = 0; i < items.size(); i++) {
+        const Item &it = items[i];
+        size_t j = i - 1;
+        float bx = i == 0 ? x : x + (float)(j % cols) * (cw + gap), by = y + (i == 0 ? 0.f : (float)(1 + j / cols) * (ch + gap));
+        float bw = i == 0 ? wrap : cw;
+        bool sel = i18n::choice() == it.code;
+        std::string id = "##lang" + it.code;
+        if (button(id.c_str(), "", V(bx, by), V(bw, ch), sel ? art::kBanana : kButton, true, fonts.body)) {
+            if (!sel) choose_language(it.code);
+        }
+        ImU32 tc = sel ? art::kInk : art::kCream;
+        ImFont *mf = text_size(fonts.big, it.main).x < bw - 20 * s_ ? fonts.big : text_size(fonts.body, it.main).x < bw - 20 * s_ ? fonts.body : fonts.small;
+        bool two = it.english != it.main;
+        float th = mf->FontSize + (two ? fonts.small->FontSize + 2 * s_ : 0);
+        float ty = by + (ch - th) * 0.5f;
+        ImVec2 ms = text_size(mf, it.main);
+        text_at(mf, V(bx + (bw - ms.x) * 0.5f, ty), tc, it.main);
+        if (two) {
+            g_english_only++;
+            ImVec2 es = text_size(fonts.small, it.english);
+            text_at(fonts.small, V(bx + (bw - es.x) * 0.5f, ty + mf->FontSize + 2 * s_), sel ? alpha(art::kInk, 0.75f) : alpha(art::kCream, 0.75f), it.english);
+            g_english_only--;
+        }
+    }
+    y += (float)(1 + (items.size() - 1 + cols - 1) / cols) * (ch + gap) + 6 * s_;
+    i18n::GameSupport support = i18n::choice() == "auto" ? i18n::GameSupport::All : i18n::game_support(i18n::choice());
+    if (support != i18n::GameSupport::All)
+        text_at(fonts.small, V(x, y), art::kMuted,
+                support == i18n::GameSupport::None ? "The games do not have this language: they start in the system's language."
+                                                   : "Some games do not have this language: they start in the system's language.", wrap);
+    (void)dl;
+}
+
 void Ui::draw_about(ImVec2 mn, ImVec2 mx) {
     float W = mx.x - mn.x, pw = std::min(1100 * s_, W - 80 * s_);
     ImVec2 pmn((mn.x + mx.x - pw) * 0.5f, mn.y), pmx(pmn.x + pw, mx.y - 14 * s_);
@@ -1877,8 +2036,8 @@ void Ui::draw_about(ImVec2 mn, ImVec2 mx) {
         y += text_size(f, t, wrap).y + kParaGap * s_;
     };
     para(fonts.body, art::kCream,
-         "Plays Donkey Kong Country Returns HD and Donkey Kong Country: Tropical Freeze " + std::string(kPlatform) +
-         "built on your computer from your own copy of the game.");
+         i18n::trf("Plays Donkey Kong Country Returns HD and Donkey Kong Country: Tropical Freeze {}built on your computer from your own copy of the game.",
+                   {i18n::tr(kPlatform)}));
     para(fonts.small, alpha(art::kCream, 0.85f),
          "Country-Box contains no game files and never downloads, unpacks or decrypts any. Your saves and settings stay with your game "
          "and are never touched by an update.");
@@ -1895,11 +2054,11 @@ void Ui::draw_about(ImVec2 mn, ImVec2 mx) {
         button("##upd", "Check for updates", V(x, y), V(320 * s_, kBtnH * s_), kButton, false, fonts.body);
     } else if (checked_) {
         if (update_info_.available) {
-            para(fUpd, art::kCream, "Country-Box " + update_info_.version + " is available.");
+            para(fUpd, art::kCream, i18n::trf("Country-Box {} is available.", {update_info_.version}));
             if (button("##updgo", kUpdateLabel, V(x, y), V(320 * s_, kBtnH * s_), art::kBanana, true, fonts.body)) start_update();
         } else {
             para(fUpd, art::kCream,
-                 update_info_.err.empty() ? "Country-Box is up to date." : "The check failed: " + update_info_.err);
+                 update_info_.err.empty() ? i18n::tr("Country-Box is up to date.") : i18n::trf("The check failed: {}", {update_info_.err}));
             if (button("##upd", "Check again", V(x, y), V(320 * s_, kBtnH * s_), kButton, true, fonts.body)) start_update_check();
         }
     } else {
@@ -1918,7 +2077,7 @@ void Ui::draw_about(ImVec2 mn, ImVec2 mx) {
                           : !recomplauncher_data_dir().empty()
                               ? "  (RecompLauncher keeps the library in its data folder; its own Move moves the whole game)"
                           : lib_.any_running() ? "  (close the game to move it)" : "";
-        para(fonts.small, art::kMuted, "Library (builds, saves, logs): " + lib_.home() + why);
+        para(fonts.small, art::kMuted, i18n::trf("Library (builds, saves, logs): {}", {lib_.home()}) + why);
         if (!notice_.empty()) para(fonts.small, art::kBad, notice_);
     }
 #ifdef _WIN32
@@ -1938,7 +2097,7 @@ void Ui::draw_about(ImVec2 mn, ImVec2 mx) {
             std::error_code ec;
             std::string lic = lib_.home() + "/openh264/BINARY_LICENSE.txt";
             std::string url = std::filesystem::exists(lic, ec)
-                                  ? "file:///" + std::filesystem::absolute(lic, ec).generic_string()
+                                  ? "file:///" + url_slashes(path_utf8(std::filesystem::absolute(lic, ec)))
                                   : "https://www.openh264.org/BINARY_LICENSE.txt";
             SDL_OpenURL(url.c_str());
         }
@@ -1947,6 +2106,6 @@ void Ui::draw_about(ImVec2 mn, ImVec2 mx) {
 #endif
     para(fonts.small, art::kMuted,
          "Built on Metroid Prime 4 Recomp (Jeff Aigner), fe3h-pc-recomp, totk-pc-recomp and LAS Recomp (MIT); SDL 3 (zlib); "
-         "Dear ImGui (MIT); Roboto (Apache-2.0). Game names belong to their owners; Country-Box is not affiliated with them.");
+         "Dear ImGui (MIT); Roboto (Apache-2.0); Noto Sans CJK (SIL OFL). Game names belong to their owners; Country-Box is not affiliated with them.");
     (void)focus_take();
 }
