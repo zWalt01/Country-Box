@@ -25,7 +25,9 @@ typedef enum {
     UI_MENU_SET_BY_ENV,       // note on a setting an environment variable fixes
     UI_MENU_SAVE_FAILED,
     UI_MENU_VERSION,          // the port version and game update beside the title
-    UI_MENU_STATE_SAVE, UI_MENU_STATE_LOAD, UI_MENU_STATE_OLDER,   // Country-Box: save states (savestate.c), bottom row
+    UI_MENU_STATE_SAVE, UI_MENU_STATE_LOAD, UI_MENU_STATE_OLDER,
+    UI_MENU_TAB_STATES, UI_MENU_STATE_SAVE_DESC, UI_MENU_STATE_LOAD_DESC, UI_MENU_STATE_OLDER_DESC, UI_MENU_STATE_NONE,
+    UI_MENU_HINT_BACK, UI_MENU_HINT_RESET, UI_MENU_HINT_CHANGE, UI_MENU_REQUIRES_RESTART, UI_MENU_RESET_ASK,   // Country-Box: save states (savestate.c), bottom row
 
     // Screen
     UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC,
@@ -103,7 +105,7 @@ typedef enum {
     // Language names, each in its own language and the same in every row (game language and menu language lists)
     UI_MENU_LANGNAME_EN, UI_MENU_LANGNAME_JA, UI_MENU_LANGNAME_FR, UI_MENU_LANGNAME_DE, UI_MENU_LANGNAME_IT,
     UI_MENU_LANGNAME_ES, UI_MENU_LANGNAME_NL, UI_MENU_LANGNAME_RU, UI_MENU_LANGNAME_ZH_HANS,
-    UI_MENU_LANGNAME_ZH_HANT, UI_MENU_LANGNAME_KO,
+    UI_MENU_LANGNAME_ZH_HANT, UI_MENU_LANGNAME_KO, UI_MENU_LANGNAME_PT_BR,
 
     // Advanced
     UI_MENU_ADV_WARNING,
@@ -195,3 +197,5 @@ const char *ui_text_lang(const char *switch_code);
 // Menu text: ui_text_in(menu language, id). The menu language is MP4_MENU_LANG ("en" / "ru"); unset, Russian when the
 // system UI language is Russian, else English. Follows a live change of the setting.
 const char *menu_text(UiTextId id);
+// The catalog language the menu is in now ("en", "ru", "pt", "zh-Hans", ...): MP4_MENU_LANG, else the system's.
+const char *menu_language(void);

@@ -93,3 +93,8 @@ Copied from totk-pc-recomp at the same commit. A build with MSYS2 UCRT64 links t
 | Noto Sans SC Regular, Copyright 2014-2021 Adobe | `ofl/notosanssc` | SIL OFL 1.1 | nn::pl Chinese Simplified types |
 | Noto Sans TC Regular, Copyright 2014-2021 Adobe | `ofl/notosanstc` | SIL OFL 1.1 | nn::pl Chinese Traditional type |
 | Noto Sans KR Regular, Copyright 2014-2021 Adobe | `ofl/notosanskr` | SIL OFL 1.1 | nn::pl Korean type |
+
+## Russo One
+
+`runtime/ui/fonts/RussoOne-Regular.ttf`, the in-game menu's headings. SIL Open Font License 1.1:
+`runtime/ui/fonts/LICENSE-RussoOne.txt`.

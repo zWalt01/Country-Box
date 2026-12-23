@@ -44,6 +44,7 @@
 #include "library.h"
 #include "proc.h"
 #include "sha256.h"
+#include "path_utf8.h"
 
 namespace fs = std::filesystem;
 
@@ -461,12 +462,12 @@ static std::string backup_item(const std::string &from, const std::string &to, i
         if (ec) throw std::string("the saves could not be backed up: " + ec.message());
         for (auto it = fs::recursive_directory_iterator(to, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
             if (it->is_regular_file(ec)) (*files)++;
-        return fs::path(from).filename().string() + "/";
+        return path_utf8(fs::path(from).filename()) + "/";
     }
     fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
     if (ec) throw std::string("the settings could not be backed up: " + ec.message());
     (*files)++;
-    return fs::path(from).filename().string();
+    return path_utf8(fs::path(from).filename());
 }
 
 void UpdateJob::run() {

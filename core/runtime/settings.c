@@ -76,6 +76,22 @@ static const SettingOption o_pad_layout[] = {
 static const SettingOption o_on_off[] = {OPT("off", "0", UI_MENU_OFF), OPT("on", "1", UI_MENU_ON)};
 static const SettingOption o_menu_lang[] = {
     OPT("auto", "", UI_MENU_MENU_LANG_AUTO), OPT("en", "en", UI_MENU_LANGNAME_EN), OPT("ru", "ru", UI_MENU_LANGNAME_RU),
+    OPT("de", "de", UI_MENU_LANGNAME_DE), OPT("es", "es", UI_MENU_LANGNAME_ES), OPT("fr", "fr", UI_MENU_LANGNAME_FR),
+    OPT("it", "it", UI_MENU_LANGNAME_IT), OPT("ja", "ja", UI_MENU_LANGNAME_JA), OPT("pt-BR", "pt-BR", UI_MENU_LANGNAME_PT_BR),
+    OPT("nl", "nl", UI_MENU_LANGNAME_NL), OPT("ko", "ko", UI_MENU_LANGNAME_KO),
+    OPT("zh-Hans", "zh-Hans", UI_MENU_LANGNAME_ZH_HANS), OPT("zh-Hant", "zh-Hant", UI_MENU_LANGNAME_ZH_HANT),
+};
+// The languages the games have: Tropical Freeze the six below, Returns HD those and Brazilian Portuguese (its 1.1.0),
+// Dutch, Korean and Chinese.
+#define GAME_LANGS_COMMON                                                                                              \
+    OPT("auto", "", UI_MENU_GAME_LANG_AUTO), OPT("en", "en", UI_MENU_LANGNAME_EN), OPT("ja", "ja", UI_MENU_LANGNAME_JA), \
+    OPT("fr", "fr", UI_MENU_LANGNAME_FR), OPT("de", "de", UI_MENU_LANGNAME_DE), OPT("it", "it", UI_MENU_LANGNAME_IT),   \
+    OPT("es", "es", UI_MENU_LANGNAME_ES)
+static const SettingOption o_game_lang[] = {GAME_LANGS_COMMON};
+static const SettingOption o_game_lang_r[] = {
+    GAME_LANGS_COMMON, OPT("pt-BR", "pt-BR", UI_MENU_LANGNAME_PT_BR), OPT("nl", "nl", UI_MENU_LANGNAME_NL),
+    OPT("ko", "ko", UI_MENU_LANGNAME_KO), OPT("zh-Hans", "zh-Hans", UI_MENU_LANGNAME_ZH_HANS),
+    OPT("zh-Hant", "zh-Hant", UI_MENU_LANGNAME_ZH_HANT),
 };
 
 #define CHOICE(o) SETTING_CHOICE, 0, 0, o, N(o), 0, 0, 0, NULL
@@ -103,6 +119,8 @@ static SettingRow rows[] = {
     {"controls.rumble_triggers", "MP4_RUMBLE_TRIGGERS", "controls", ALL, CHOICE(o_on_off), "off", NULL, NULL, NA},
     {"controls.stick_deadzone", "MP4_STICK_DEADZONE", "controls", ALL, RANGE(0, 50, 1, "%"), "8", NULL, NULL, NA},
     {"interface.menu_language", "MP4_MENU_LANG", "interface", ALL, CHOICE(o_menu_lang), "auto", NULL, NULL, NA},
+    {"interface.game_language", "MP4_LANG", "interface", R, CHOICE(o_game_lang_r), "auto", NULL, NULL, NA},
+    {"interface.game_language", "MP4_LANG", "interface", TF, CHOICE(o_game_lang), "auto", NULL, NULL, NA},
 };
 
 // label and desc per row, in table order (kept apart so the table above stays one line per row)
@@ -118,7 +136,7 @@ static const UiTextId row_text[][2] = {
     {UI_MENU_PAD_LAYOUT, UI_MENU_PAD_LAYOUT_DESC}, {UI_MENU_RUMBLE_STRENGTH, UI_MENU_RUMBLE_STRENGTH_DESC},
     {UI_MENU_RUMBLE_CURVE, UI_MENU_RUMBLE_CURVE_DESC}, {UI_MENU_RUMBLE_TRIGGERS, UI_MENU_RUMBLE_TRIGGERS_DESC},
     {UI_MENU_STICK_DEADZONE, UI_MENU_STICK_DEADZONE_DESC},
-    {UI_MENU_MENU_LANG, UI_MENU_MENU_LANG_DESC},
+    {UI_MENU_MENU_LANG, UI_MENU_MENU_LANG_DESC}, {UI_MENU_GAME_LANG, UI_MENU_GAME_LANG_DESC}, {UI_MENU_GAME_LANG, UI_MENU_GAME_LANG_DESC},
 };
 _Static_assert(sizeof row_text / sizeof *row_text == sizeof rows / sizeof *rows, "a row without its texts");
 
@@ -142,6 +160,7 @@ static const struct { const char *key, *text; } shorts[] = {
     {"controls.rumble_triggers", "TRIGGERS"}, {"controls.rumble_triggers=off", "OFF"}, {"controls.rumble_triggers=on", "ON"},
     {"controls.stick_deadzone", "DEADZONE"}, {"interface.menu_language", "MENU"},
     {"interface.menu_language=auto", "AUTO"}, {"interface.menu_language=en", "EN"}, {"interface.menu_language=ru", "RU"},
+    {"interface.game_language", "GAME"}, {"interface.game_language=auto", "AUTO"},
 };
 
 static const char *short_of(const char *k) {

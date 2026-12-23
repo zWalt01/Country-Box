@@ -21,7 +21,7 @@ struct UiFonts {
 
 class Ui {
 public:
-    enum class Tab { Games, Settings, About };
+    enum class Tab { Games, Settings, Language, About };
     enum class Flow { None, Browse, Checking, Result, Prepare, Import, UpdateAsk, Updating, UpdateResult, Moving, Choose, QuitAsk };
 
     ~Ui();
@@ -94,6 +94,8 @@ private:
     void draw_card(Game &g, ImVec2 mn, ImVec2 mx, bool first);
     void draw_settings(ImVec2 mn, ImVec2 mx);
     void draw_about(ImVec2 mn, ImVec2 mx);
+    void draw_language(ImVec2 mn, ImVec2 mx);
+    void choose_language(const std::string &choice);   // the launcher's language, and the games' (i18n.h)
     void draw_browse(ImVec2 mn, ImVec2 mx);
     void draw_checking(ImVec2 mn, ImVec2 mx);
     void draw_result(ImVec2 mn, ImVec2 mx);

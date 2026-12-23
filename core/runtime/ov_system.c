@@ -8,6 +8,7 @@
 //
 // Environment:
 //   MP4_LANG=<Switch language code>   the game's language as given ("ja", "en-GB", "zh-Hant", ...)
+//   MP4_MENU_LANG=<menu language>     else the language chosen in the F1 menu, if the games ship it (menu_choice)
 //   MP4_LOCALE=<BCP 47 tag>           else the language for this locale ("pt-BR"), else the system's UI language;
 //                                      a language the game does not ship becomes en-US
 //   MP4_OPERATION_MODE=docked|handheld   operation and performance mode reported to the game (default docked)
@@ -29,6 +30,7 @@
 #include <unistd.h>
 
 #include "cfg.h"
+#include "settings.h"
 #include "platform/platform.h"
 #include "fs.h"
 #include "host.h"
@@ -83,9 +85,10 @@ static const char *switch_language(const char *tag) {
         p += k;
     }
     if (!strcmp(lang, "ja") || !strcmp(lang, "de") || !strcmp(lang, "it") || !strcmp(lang, "nl") ||
-        !strcmp(lang, "ru") || !strcmp(lang, "ko") || !strcmp(lang, "pt"))
+        !strcmp(lang, "ru") || !strcmp(lang, "ko"))
         return !strcmp(lang, "ja") ? "ja" : !strcmp(lang, "de") ? "de" : !strcmp(lang, "it") ? "it"
-             : !strcmp(lang, "nl") ? "nl" : !strcmp(lang, "ru") ? "ru" : !strcmp(lang, "ko") ? "ko" : "pt";
+             : !strcmp(lang, "nl") ? "nl" : !strcmp(lang, "ru") ? "ru" : "ko";
+    if (!strcmp(lang, "pt")) return !strcmp(region, "BR") ? "pt-BR" : "pt";   // Returns HD has Brazilian Portuguese since 1.1.0
     if (!strcmp(lang, "fr")) return !strcmp(region, "CA") ? "fr-CA" : "fr";
     if (!strcmp(lang, "es")) return *region && strcmp(region, "ES") ? "es-419" : "es";
     if (!strcmp(lang, "zh"))
@@ -97,7 +100,24 @@ static const char *switch_language(const char *tag) {
     return "en-US";
 }
 
-// The game's language as a Switch language code (MP4_LANG, else MP4_LOCALE, else the system's UI language). TotK
+// The game language for the menu language (the launcher's language too: one setting): "Automatic" game language follows
+// it. NULL when the menu language is automatic or the game does not ship it (Russian is in neither game; Returns HD alone
+// has Brazilian Portuguese, Dutch, Korean and Chinese), and then the locale decides. A regional variant of the same
+// language that the locale asks for (en-GB) is kept.
+static const char *menu_choice(const char *from_locale) {
+    const char *menu = cfg_get("MP4_MENU_LANG");
+    if (!menu || !*menu) return NULL;
+    if (!strcmp(menu, "en")) return !strcmp(from_locale, "en-GB") ? "en-GB" : "en-US";
+    static const char *const both[] = {"ja", "fr", "de", "it", "es"}, *const returns_only[] = {"pt-BR", "nl", "ko", "zh-Hans", "zh-Hant"};
+    for (size_t i = 0; i < sizeof both / sizeof *both; i++)
+        if (!strcmp(menu, both[i])) return both[i];
+    if (settings_game() & SETTINGS_GAME_DKCR)
+        for (size_t i = 0; i < sizeof returns_only / sizeof *returns_only; i++)
+            if (!strcmp(menu, returns_only[i])) return returns_only[i];
+    return NULL;
+}
+
+// The game's language as a Switch language code (MP4_LANG, else the menu language, else MP4_LOCALE, else the system's UI language). TotK
 // accepts "zh-Hans" and "zh-Hant" for Chinese and falls back to Japanese for "zh-CN" and "zh-TW", so those two
 // spellings, which older mp4.ini files and menus wrote, are mapped to them.
 const char *ov_language(void) {
@@ -116,7 +136,8 @@ const char *ov_language(void) {
         tag = plat_ui_language();   // "" when the system gives none
         if (!*tag) tag = "en-US";
     }
-    return switch_language(tag);
+    const char *from_locale = switch_language(tag), *chosen = menu_choice(from_locale);
+    return chosen ? chosen : from_locale;
 }
 
 // LanguageCode GetDesiredLanguage(): char[8] in x0

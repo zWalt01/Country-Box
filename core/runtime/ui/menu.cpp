@@ -26,6 +26,7 @@
 #include "ui/binds_page.h"
 #include "ui/option_rows.h"
 #include "ui/prep_screen.h"   // Country-Box: the shader preparation screen
+#include "ui/theme.h"
 
 extern "C" {
 #include "cfg.h"
@@ -56,6 +57,27 @@ extern const char rt_port_version[];
 #pragma clang diagnostic ignored "-Wc23-extensions"   // #embed in C++
 static const unsigned char roboto_ttf[] = {
 #embed "fonts/Roboto-Medium.ttf"
+};
+static const unsigned char russo_ttf[] = {   // Russo One (OFL, ui/fonts/LICENSE-RussoOne.txt): the headings
+#embed "fonts/RussoOne-Regular.ttf"
+};
+#pragma clang diagnostic pop
+
+// Noto Sans CJK (SIL OFL, ui/fonts/OFL.txt) cut to the characters of the menu and the launcher in one language each
+// (launcher/make_cjk_fonts.py): the Han characters are drawn differently in Japanese, Korean and the two Chinese.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wc23-extensions"
+static const unsigned char cjk_ja[] = {
+#embed "fonts/NotoSansCJK-ja.subset.otf"
+};
+static const unsigned char cjk_ko[] = {
+#embed "fonts/NotoSansCJK-ko.subset.otf"
+};
+static const unsigned char cjk_zh_hans[] = {
+#embed "fonts/NotoSansCJK-zh-Hans.subset.otf"
+};
+static const unsigned char cjk_zh_hant[] = {
+#embed "fonts/NotoSansCJK-zh-Hant.subset.otf"
 };
 #pragma clang diagnostic pop
 
@@ -202,27 +224,34 @@ static float menu_scale(uint32_t h) {
     return ((float)h >= least ? (float)h : least) / 1080.0f;
 }
 
-// SavageWindRecomp's colours: dark green panels, gold accents.
+// The jungle skin's colours (ui/theme.h): wood, dark green, banana gold.
 static void style_init(ImGuiStyle &s) {
     ImGui::StyleColorsDark(&s);
-    s.WindowRounding = 14; s.FrameRounding = 8; s.GrabRounding = 8; s.TabRounding = 8; s.ChildRounding = 10;
-    s.WindowPadding = ImVec2(28, 22); s.FramePadding = ImVec2(14, 8); s.ItemSpacing = ImVec2(14, 12);
-    s.WindowBorderSize = 0; s.ScrollbarSize = 18;
+    s.WindowRounding = 10; s.FrameRounding = 8; s.GrabRounding = 8; s.TabRounding = 8; s.PopupRounding = 10;
+    s.WindowPadding = ImVec2(28, 22); s.FramePadding = ImVec2(16, 12); s.ItemSpacing = ImVec2(12, 12);
+    s.WindowBorderSize = 0; s.PopupBorderSize = 2; s.ScrollbarSize = 16; s.ScrollbarRounding = 8;
+    s.TabBarBorderSize = 0; s.TabBarOverlineSize = 0; s.TabBorderSize = 0;
     ImVec4 *c = s.Colors;
-    ImVec4 gold(0.93f, 0.76f, 0.33f, 1), green(0.15f, 0.36f, 0.25f, 1);
-    c[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.09f, 0.08f, 0.94f);
+    ImVec4 gold(1.0f, 0.77f, 0.22f, 1), green(0.20f, 0.38f, 0.17f, 1);
+    c[ImGuiCol_WindowBg] = ImVec4(0.09f, 0.19f, 0.11f, 0.98f);
+    c[ImGuiCol_PopupBg] = ImVec4(0.08f, 0.17f, 0.10f, 1);
+    c[ImGuiCol_Border] = ImVec4(0.72f, 0.50f, 0.20f, 1);
     c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_Text] = ImVec4(0.96f, 0.94f, 0.88f, 1);
-    c[ImGuiCol_TextDisabled] = ImVec4(0.62f, 0.64f, 0.58f, 1);
-    c[ImGuiCol_Button] = ImVec4(0.14f, 0.22f, 0.18f, 1);
-    c[ImGuiCol_ButtonHovered] = green;
-    c[ImGuiCol_ButtonActive] = ImVec4(0.21f, 0.50f, 0.34f, 1);
-    c[ImGuiCol_Tab] = ImVec4(0.12f, 0.18f, 0.15f, 1);
-    c[ImGuiCol_TabHovered] = green;
-    c[ImGuiCol_TabSelected] = ImVec4(0.21f, 0.44f, 0.31f, 1);
-    c[ImGuiCol_TabSelectedOverline] = gold;
+    c[ImGuiCol_Text] = ImVec4(0.98f, 0.93f, 0.80f, 1);
+    c[ImGuiCol_TextDisabled] = ImVec4(0.72f, 0.70f, 0.55f, 1);
+    c[ImGuiCol_Button] = ImVec4(0.44f, 0.25f, 0.11f, 1);
+    c[ImGuiCol_ButtonHovered] = ImVec4(0.58f, 0.35f, 0.15f, 1);
+    c[ImGuiCol_ButtonActive] = ImVec4(0.68f, 0.44f, 0.20f, 1);
+    c[ImGuiCol_Header] = green;
+    c[ImGuiCol_HeaderHovered] = ImVec4(0.45f, 0.42f, 0.10f, 1);
+    c[ImGuiCol_HeaderActive] = ImVec4(0.58f, 0.50f, 0.10f, 1);
+    // the tabs' boards are drawn behind them (layout_menu)
+    c[ImGuiCol_Tab] = c[ImGuiCol_TabHovered] = c[ImGuiCol_TabSelected] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_ScrollbarBg] = ImVec4(0.05f, 0.12f, 0.07f, 1);
+    c[ImGuiCol_ScrollbarGrab] = ImVec4(0.93f, 0.66f, 0.12f, 1);
+    c[ImGuiCol_ScrollbarGrabHovered] = c[ImGuiCol_ScrollbarGrabActive] = gold;
     c[ImGuiCol_NavCursor] = gold;
-    c[ImGuiCol_Separator] = ImVec4(0.30f, 0.36f, 0.30f, 1);
+    c[ImGuiCol_Separator] = ImVec4(0.40f, 0.46f, 0.28f, 1);
 }
 
 static void make_context(void) {
@@ -273,46 +302,73 @@ static int vk_up(const MenuTarget *t) {
     return 1;
 }
 
-// Roboto Medium (Latin, Cyrillic, dashes and quotes) at 26 px per 1080 lines, with the glyphs of the Japanese, Korean
-// and Chinese language names merged in from a system font when there is one (each language is named in its own script).
-// Made again when the window height changes; the old texture goes after the queue is idle (CreateFontsTexture).
-static const ImWchar kRanges[] = {0x0020, 0x00FF, 0x0400, 0x052F, 0x2010, 0x2027, 0};
-static const struct { const char *lang; UiTextId name; } kCjk[] = {
-    {"ja", UI_MENU_LANGNAME_JA}, {"ko", UI_MENU_LANGNAME_KO}, {"zh-Hans", UI_MENU_LANGNAME_ZH_HANS},
-    {"zh-Hant", UI_MENU_LANGNAME_ZH_HANT},
-};
+// Roboto Medium (Latin, Cyrillic, dashes and quotes) at 26 px per 1080 lines, with the glyphs of one built-in CJK font
+// merged in: the menu language's own when it is Japanese, Korean or Chinese (every text of that language), else the
+// system language's or Japanese (the language list names each language in its own script, all four of them are in
+// every one of these fonts). Made again when the window height or the menu language changes; the old texture goes
+// after the queue is idle (CreateFontsTexture).
+static const ImWchar kRanges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x0400, 0x052F, 0x2010, 0x2027, 0};
+static const char *g_font_lang, *g_font_text_lang;   // the CJK font and the text language of the uploaded atlas
+
+static const char *cjk_font_language(void) {
+    const char *l = menu_language();
+    if (!strcmp(l, "ja") || !strcmp(l, "ko") || !strcmp(l, "zh-Hans") || !strcmp(l, "zh-Hant")) return l;
+    const char *sys = plat_ui_language();
+    if (sys && !strncmp(sys, "ko", 2)) return "ko";
+    if (sys && !strncmp(sys, "zh", 2))
+        return strstr(sys, "Hant") || strstr(sys, "-TW") || strstr(sys, "-HK") || strstr(sys, "-MO") ? "zh-Hant" : "zh-Hans";
+    return "ja";
+}
+
+static int font_stale(float scale) {
+    return g_font_scale != scale || !g_font_lang || strcmp(g_font_lang, cjk_font_language()) || !g_font_text_lang ||
+           strcmp(g_font_text_lang, menu_language());
+}
 
 static int fonts_up(float scale) {
-    enum { N = sizeof kCjk / sizeof *kCjk };
     ImFontAtlas *fa = ImGui::GetIO().Fonts;
     fa->Clear();
     ImFontConfig fc;
     fc.FontDataOwnedByAtlas = false;
     fa->AddFontFromMemoryTTF((void *)roboto_ttf, (int)sizeof roboto_ttf, 26.0f * scale, &fc, kRanges);
-    uint8_t *data[N] = {};
-    ImVector<ImWchar> ranges[N];
-    int merged = 0;
-    for (int i = 0; i < N; i++) {
-        char path[512];
-        uint64_t size = 0;
-        if (!plat_font_path(kCjk[i].lang, path, sizeof path) || !(data[i] = plat_file_read(path, &size))) continue;
-        merged++;
-        ImFontGlyphRangesBuilder b;
-        b.AddText(ui_text_in("en", kCjk[i].name));
-        b.BuildRanges(&ranges[i]);
-        ImFontConfig mc;
-        mc.MergeMode = true;
-        mc.FontDataOwnedByAtlas = false;
-        fa->AddFontFromMemoryTTF(data[i], (int)size, 26.0f * scale, &mc, ranges[i].Data);
-    }
+    const char *lang = cjk_font_language();
+    const unsigned char *data = !strcmp(lang, "ko") ? cjk_ko : !strcmp(lang, "zh-Hans") ? cjk_zh_hans
+                              : !strcmp(lang, "zh-Hant") ? cjk_zh_hant : cjk_ja;
+    size_t size = !strcmp(lang, "ko") ? sizeof cjk_ko : !strcmp(lang, "zh-Hans") ? sizeof cjk_zh_hans
+                : !strcmp(lang, "zh-Hant") ? sizeof cjk_zh_hant : sizeof cjk_ja;
+    ImVector<ImWchar> ranges;
+    ImFontGlyphRangesBuilder b;
+    const char *text_lang = menu_language();
+    for (int id = 0; id < UI_TEXT_COUNT; id++) b.AddText(ui_text_in(text_lang, (UiTextId)id));
+    static const UiTextId kNames[] = {UI_MENU_LANGNAME_JA, UI_MENU_LANGNAME_KO, UI_MENU_LANGNAME_ZH_HANS, UI_MENU_LANGNAME_ZH_HANT};
+    for (UiTextId n : kNames) b.AddText(ui_text_in("en", n));
+    b.BuildRanges(&ranges);
+    ImFontConfig mc;
+    mc.MergeMode = true;
+    mc.FontDataOwnedByAtlas = false;
+    fa->AddFontFromMemoryTTF((void *)data, (int)size, 26.0f * scale, &mc, ranges.Data);
+    // The headings' font: Russo One, with the same CJK font and then Roboto merged in for what it lacks
+    static const UiTextId kHeadings[] = {UI_MENU_TITLE, UI_MENU_GROUP_SCHED, UI_MENU_GROUP_SHADERS, UI_MENU_GROUP_TEXMEM,
+                                         UI_MENU_GROUP_FIXES, UI_MENU_GROUP_VULKAN, UI_MENU_GROUP_DIAG,
+                                         UI_BINDS_GROUP_BUTTONS, UI_BINDS_GROUP_MOVE, UI_BINDS_GROUP_CAMERA};
+    ImVector<ImWchar> head_ranges;
+    ImFontGlyphRangesBuilder hb;
+    for (UiTextId id : kHeadings) hb.AddText(ui_text_in(text_lang, id));
+    hb.BuildRanges(&head_ranges);
+    g_title_font = fa->AddFontFromMemoryTTF((void *)russo_ttf, (int)sizeof russo_ttf, 46.0f * scale, &fc, kRanges);
+    fa->AddFontFromMemoryTTF((void *)data, (int)size, 46.0f * scale, &mc, head_ranges.Data);
+    ImFontConfig rc = fc;
+    rc.MergeMode = true;
+    fa->AddFontFromMemoryTTF((void *)roboto_ttf, (int)sizeof roboto_ttf, 46.0f * scale, &rc, kRanges);
     vk_queue_lock();   // the upload submits on the queue and waits for it
     int ok = ImGui_ImplVulkan_CreateFontsTexture();
     vk_queue_unlock();
     fa->ClearInputData();   // the glyphs are in the texture: the font files and the pixels are not needed again
     fa->ClearTexData();
-    for (uint8_t *d : data) free(d);
-    rt_log("menu: font atlas at %.1f px, language names from %d of %d system fonts", 26.0f * scale, merged, (int)N);
+    rt_log("menu: font atlas at %.1f px, CJK font %s for the %s menu", 26.0f * scale, lang, text_lang);
     g_font_scale = ok ? scale : 0;
+    g_font_lang = ok ? lang : NULL;
+    g_font_text_lang = ok ? text_lang : NULL;
     return ok;
 }
 
@@ -327,7 +383,7 @@ extern "C" void menu_vk_release(void) {
 // MP4_MENU_TEST_SET=<frame>:<key>=<value>[,<key>=<value>...][;<frame>:...]: cfg_set of each key (MP4_ prefix
 // optional) at that presented frame; changes live settings with no input, menu open or not. mp4.ini is written only by
 // the pseudo-key SAVE=1 (cfg_save, as a row change does; a failed write shows the menu's save note).
-enum { TAB_SCREEN, TAB_SOUND, TAB_CONTROLS, TAB_MENU, TAB_ADVANCED, TAB_QUIT, TAB_COUNT };   // Country-Box: no Game tab
+enum { TAB_SCREEN, TAB_SOUND, TAB_CONTROLS, TAB_MENU, TAB_ADVANCED, TAB_STATES, TAB_QUIT, TAB_COUNT };   // Country-Box: no Game tab
 enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16 };
 struct TestSet { uint64_t frame; char key[64], value[64]; };
 static struct {
@@ -478,6 +534,20 @@ static const char *option_name(const SettingOption &o) {
     return o.text == SETTING_LITERAL ? (o.literal ? o.literal : o.value) : menu_text(o.text);
 }
 
+// The English name of a menu language option; NULL when the row already shows it in English. A new menu language needs
+// its line here (the catalog's language names are in their own script in every row).
+static const char *menu_lang_english(const SettingOption &o) {
+    static const struct { const char *value, *name; } kNames[] = {
+        {"en", "English"}, {"ru", "Russian"}, {"ja", "Japanese"}, {"fr", "French"}, {"de", "German"}, {"it", "Italian"},
+        {"es", "Spanish"}, {"pt-BR", "Portuguese (Brazil)"}, {"nl", "Dutch"},
+        {"ko", "Korean"}, {"zh-Hans", "Chinese (Simplified)"}, {"zh-Hant", "Chinese (Traditional)"},
+    };
+    const char *english = ui_text_in("en", o.text);   // automatic
+    for (const auto &n : kNames)
+        if (!strcmp(o.value, n.value)) english = n.name;
+    return strcmp(english, option_name(o)) ? english : nullptr;
+}
+
 // The rows of one group. A choice lists the options it can take; the others and why go under its description.
 static void model_rows(const char *group) {
     enum { MAX = 32 };
@@ -506,6 +576,10 @@ static void model_rows(const char *group) {
             }
         }
         opt_desc_extra_next(extra);
+        if (!strcmp(r->key, "interface.menu_language") || !strcmp(r->key, "interface.game_language")) {
+            const SettingOption *now = settings_current(r);
+            opt_english_next(now ? menu_lang_english(*now) : nullptr);
+        }
         opt_choice_list(r->cfg, r->label, vals, names, n, r->desc, -1,
                         !strcmp(r->key, "video.vsync")           ? present_note()
                         : !strcmp(r->key, "controls.pad_layout") ? pad_layout_note()
@@ -714,6 +788,18 @@ static void tab_advanced(float scale) {
     }
 }
 
+// ---- States: the save states (savestate.c); each closes the menu, so the result shows on the game
+static void tab_states(float scale) {
+    int n = ss_count(), busy = ss_busy();
+    opt_begin("##states", scale);
+    if (opt_button("##state_save", UI_MENU_STATE_SAVE, UI_MENU_STATE_SAVE_DESC) && !busy) ss_request_save(), set_open(0);
+    if (n < 1) opt_disable_next(UI_MENU_STATE_NONE);
+    if (opt_button("##state_load", UI_MENU_STATE_LOAD, UI_MENU_STATE_LOAD_DESC) && !busy) ss_request_load(0), set_open(0);
+    if (n < 2) opt_disable_next(UI_MENU_STATE_NONE);
+    if (opt_button("##state_older", UI_MENU_STATE_OLDER, UI_MENU_STATE_OLDER_DESC) && !busy) ss_request_load(1), set_open(0);
+    opt_end();
+}
+
 // ---- Quit: Continue, and Quit behind a confirmation
 static void tab_quit(float scale) {
     opt_begin("##quit_page", scale);
@@ -755,7 +841,8 @@ static void tab_quit(float scale) {
 }
 
 static const UiTextId kTabNames[TAB_COUNT] = {UI_SET_GROUP_VIDEO, UI_SET_GROUP_SOUND, UI_SET_GROUP_CONTROLS,
-                                              UI_SET_GROUP_INTERFACE, UI_MENU_TAB_ADVANCED, UI_MENU_QUIT};
+                                              UI_SET_GROUP_INTERFACE, UI_MENU_TAB_ADVANCED,
+                                              UI_MENU_TAB_STATES, UI_MENU_QUIT};
 static int g_tab;               // the tab shown
 static int g_tab_request = -1;  // select this tab at the next layout; -1 none
 static int g_focus_page = -1;   // this tab's first row takes the cursor once it is shown; -1 none
@@ -764,39 +851,89 @@ static int g_focus_page = -1;   // this tab's first row takes the cursor once it
 // B on the gamepad and Esc close it.
 static void layout_menu(uint32_t w, uint32_t h, float scale) {
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)w, (float)h), IM_COL32(0, 0, 0, 120));
-    float ww = fminf(w * 0.88f, 1400 * scale), wh = fminf(h * 0.86f, 820 * scale);
+    // a margin around the window for the leaves
+    float ww = fminf(w - 130 * scale, 1600 * scale), wh = fminf(h - 76 * scale, 980 * scale);
     ImGui::SetNextWindowPos(ImVec2(w * 0.5f, h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(ww, wh), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::Begin("##menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                        ImGuiWindowFlags_NoSavedSettings);
-    ImGui::TextColored(ImVec4(0.93f, 0.76f, 0.33f, 1), "%s", menu_text(UI_MENU_TITLE));
-    // the port version and the game update, right-aligned on the title line: what a bug report needs first
+                                        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+    ImGui::PopStyleVar();
+    bool dropdown = opt_dropdown_was_open();
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImVec2 o = ImGui::GetWindowPos();
+    float s = scale, fs = ImGui::GetFontSize();
+
+    // the title board with its bananas, and the version board: what a bug report needs first
+    const char *title = menu_text(UI_MENU_TITLE);
+    ImFont *tf = g_title_font;
+    float tfs = 46 * s, tw = tf->CalcTextSizeA(tfs * 1.2f, FLT_MAX, 0, title).x;
+    theme_leaves(dl, ImVec2(o.x + 40 * s, o.y + 60 * s), 3.5f, 90 * s, 5);
+    theme_leaves(dl, ImVec2(o.x + 130 * s + tw, o.y + 55 * s), 0.1f, 90 * s, 4);
+    theme_plank(dl, ImVec2(o.x + 20 * s, o.y + 6 * s), ImVec2(o.x + 160 * s + tw, o.y + 98 * s), s);
+    theme_bananas(dl, ImVec2(o.x + 44 * s, o.y + 18 * s), s);
+    ImVec2 tp(o.x + 134 * s, o.y + 52 * s - tfs * 0.6f);
+    dl->AddText(tf, tfs * 1.2f, ImVec2(tp.x + 3 * s, tp.y + 5 * s), IM_COL32(70, 32, 6, 255), title);
+    dl->AddText(tf, tfs * 1.2f, tp, IM_COL32(255, 198, 30, 255), title);
     char game[16], version[96];
     snprintf(game, sizeof game, "%d.%d.%d", rt_game_version / 100, rt_game_version / 10 % 10, rt_game_version % 10);
     snprintf(version, sizeof version, menu_text(UI_MENU_VERSION), rt_port_version, game);
-    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::CalcTextSize(version).x);
-    ImGui::TextDisabled("%s", version);
+    float vw = ImGui::CalcTextSize(version).x;
+    theme_leaves(dl, ImVec2(o.x + ww - 40 * s, o.y + 50 * s), -0.3f, 80 * s, 5);
+    theme_plank(dl, ImVec2(o.x + ww - vw - 70 * s, o.y + 40 * s), ImVec2(o.x + ww - 20 * s, o.y + 92 * s), s);
+    dl->AddText(ImVec2(o.x + ww - vw - 45 * s, o.y + 66 * s - fs * 0.5f), IM_COL32(246, 226, 180, 255), version);
 
-    int step = g_modal || binds_modal()                                                                  ? 0
+    int step = g_modal || binds_modal() || dropdown                                                                  ? 0
              : ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1
              : ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_Q, false) ? -1
                                                                                                          : 0;
     if (step) g_tab_request = (g_tab + step + TAB_COUNT) % TAB_COUNT;
     if (g_tab_request >= 0) g_focus_page = g_tab_request;   // the new page's first row takes the cursor
 
-    const ImGuiStyle &st = ImGui::GetStyle();
-    float bottom = ImGui::GetFrameHeight() + st.ItemSpacing.y * 2;
+    float footer = 74 * s, bottom = footer + 4 * s;
+    // LB before the first tab and RB after the last: they show the buttons and take clicks
+    ImVec2 sh(58 * s, ImGui::GetFrameHeight() - 8 * s);
+    auto shoulder = [&](const char *id, const char *text, ImVec2 at, int dir) {
+        ImGui::SetCursorScreenPos(at);
+        if (ImGui::InvisibleButton(id, sh) && !g_modal && !binds_modal() && !dropdown)
+            g_tab_request = (g_tab + dir + TAB_COUNT) % TAB_COUNT;
+        theme_shoulder(dl, at, sh, text, ImGui::IsItemHovered(), s);
+    };
+    shoulder("##lb", "LB", ImVec2(o.x + 24 * s, o.y + 116 * s), -1);
+    ImGui::SetCursorPos(ImVec2(24 * s + sh.x + 12 * s, 112 * s));
+    float tabs_end = 0;
+    ImGuiWindow *win = ImGui::GetCurrentWindow();
+    float work_max = win->WorkRect.Max.x;
+    win->WorkRect.Max.x -= sh.x + 36 * s;   // room for RB: long tab names shrink before reaching it
+    ImDrawListSplitter split;   // the tabs' boards go under their labels
     if (ImGui::BeginTabBar("##tabs", ImGuiTabBarFlags_NoTabListScrollingButtons)) {
         for (int k = 0; k < TAB_COUNT; k++) {
             char label[128];
             snprintf(label, sizeof label, "  %s  ###tab%d", menu_text(kTabNames[k]), k);   // the id stays per language
-            if (!ImGui::BeginTabItem(label, nullptr, g_tab_request == k ? ImGuiTabItemFlags_SetSelected : 0)) continue;
+            bool sel = g_tab == k;
+            split.Split(dl, 2);
+            split.SetCurrentChannel(dl, 1);
+            if (sel) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.22f, 0.11f, 0.02f, 1));
+            bool shown = ImGui::BeginTabItem(label, nullptr, g_tab_request == k ? ImGuiTabItemFlags_SetSelected : 0);
+            if (sel) ImGui::PopStyleColor();
+            ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            bool hov = ImGui::IsItemHovered();
+            split.SetCurrentChannel(dl, 0);
+            if (sel) {
+                dl->AddRectFilled(a, b, IM_COL32(90, 52, 8, 255), 9 * s);
+                dl->AddRectFilled(ImVec2(a.x + 3 * s, a.y + 3 * s), ImVec2(b.x - 3 * s, b.y), IM_COL32(255, 196, 45, 255), 7 * s);
+            } else {
+                theme_plank(dl, a, b, s);
+                if (hov) dl->AddRectFilled(a, b, IM_COL32(255, 220, 140, 35), 9 * s);
+            }
+            split.Merge(dl);
+            tabs_end = fmaxf(tabs_end, b.x);
+            if (!shown) continue;
             g_tab = k;
             if (g_focus_page == k) {
                 opt_focus_first();
                 g_focus_page = -1;
             }
-            ImGui::Spacing();
             // the page's rows are a NavFlattened child of this window itself: ImGui clips the items of a direct child
             // only, so behind a second child level the rows scrolled out above the tabs won D-pad moves from the
             // buttons and the tabs (up from a bottom button went to the tabs, down from the tabs to that button)
@@ -807,6 +944,7 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
             case TAB_CONTROLS: tab_controls(scale); break;
             case TAB_MENU: tab_menu(scale); break;
             case TAB_ADVANCED: tab_advanced(scale); break;
+            case TAB_STATES: tab_states(scale); break;
             case TAB_QUIT: tab_quit(scale); break;
             }
             ImGui::EndTabItem();
@@ -814,32 +952,26 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
         g_tab_request = -1;
         ImGui::EndTabBar();
     }
+    win->WorkRect.Max.x = work_max;
+    ImVec2 after = ImGui::GetCursorScreenPos();
+    shoulder("##rb", "RB", ImVec2(tabs_end + 12 * s, o.y + 116 * s), 1);
+    ImGui::SetCursorScreenPos(after);
 
-    // bottom row: the save states and the settings' save status
-    ImGui::Spacing();
-    float y = ImGui::GetCursorPosY();
-    {   // Country-Box: save states (savestate.c); each closes the menu, so the result shows on the game
-        int n = ss_count(), busy = ss_busy();
-        ImGui::BeginDisabled(busy);
-        if (ImGui::Button(menu_text(UI_MENU_STATE_SAVE))) ss_request_save(), set_open(0);
-        ImGui::SameLine();
-        ImGui::BeginDisabled(n < 1);
-        if (ImGui::Button(menu_text(UI_MENU_STATE_LOAD))) ss_request_load(0), set_open(0);
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::BeginDisabled(n < 2);
-        if (ImGui::Button(menu_text(UI_MENU_STATE_OLDER))) ss_request_load(1), set_open(0);
-        ImGui::EndDisabled();
-        ImGui::EndDisabled();
-    }
-    if (!cfg_last_save_ok()) {   // stays until a save succeeds; the settings hold for the session
-        ImGui::SameLine();
-        ImGui::SetCursorPosY(y + st.FramePadding.y);
-        ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1), "%s", menu_text(UI_MENU_SAVE_FAILED));
-    }
+    // bottom board: the button hints and the settings' save status
+    float fy = o.y + wh - footer, cy = fy + footer * 0.5f;
+    theme_plank(dl, ImVec2(o.x, fy + 6 * s), ImVec2(o.x + ww, o.y + wh - 4 * s), s);
+    theme_leaves(dl, ImVec2(o.x + 30 * s, o.y + wh - 20 * s), 3.7f, 90 * s, 5);
+    float x = o.x + 40 * s;
+    x += theme_hint(dl, ImVec2(x, cy), "B", menu_text(UI_MENU_HINT_BACK), false, s) + 44 * s;
+    x += theme_hint(dl, ImVec2(x, cy), "X", menu_text(UI_MENU_HINT_RESET), false, s) + 44 * s;
+    if (!cfg_last_save_ok())   // stays until a save succeeds; the settings hold for the session
+        dl->AddText(ImVec2(x, cy - fs * 0.5f), IM_COL32(255, 130, 100, 255), menu_text(UI_MENU_SAVE_FAILED));
+    const char *change = menu_text(UI_MENU_HINT_CHANGE);
+    theme_hint(dl, ImVec2(o.x + ww - 120 * s - theme_hint_width(change, s), cy), "A", change, true, s);
+    theme_barrel(dl, ImVec2(o.x + ww - 58 * s, o.y + wh - 68 * s), 120 * s, g_title_font);
     bool was_modal = g_modal || binds_modal();
     if (g_tab != TAB_ADVANCED && g_tab != TAB_QUIT) g_modal = false;
-    if (!was_modal && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+    if (!was_modal && !dropdown && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
         set_open(0);
     ImGui::End();
 }
@@ -1254,7 +1386,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     uint64_t t0 = plat_now_ns();
     if (!g_ctx_ok) make_context();
     float scale = menu_scale(t->height);
-    if (!vk_up(t) || (g_font_scale != scale && !fonts_up(scale))) {
+    if (!vk_up(t) || (font_stale(scale) && !fonts_up(scale))) {
         rt_log("menu: Dear ImGui Vulkan back end set-up failed; the menu stays closed");
         g_failed.store(1);
         set_open(0);

@@ -28,7 +28,7 @@
 //                                                          DIR/Country-Box when DIR has files; later runs use it
 //   country-box-launcher --library-choice keep|here|DIR    answer the 1.0.7 first-start question without the window
 //
-// --auto steps: frames:N, tab:games|settings|about, browse:GAME:DIR, add:GAME:FOLDER, prepare:GAME[:shaders],
+// --auto steps: frames:N, tab:games|settings|language|about, browse:GAME:DIR, add:GAME:FOLDER, prepare:GAME[:shaders],
 // import:GAME, wait-check, wait-prep, wait-stage:S[:N] (S: 2 lift, 3 compile, 4 shaders), settings-game:GAME,
 // key:NAME (down|up|left|right|a|b|lb|rb), pad (show the controller cursor), nav (print the focus), shot:NAME, quit,
 // update-wait (until the update check answered), update-ask (show the dialog), update-now, update-notnow,
@@ -47,9 +47,11 @@
 #include <unistd.h>
 #include <vector>
 
+#include "glyphs.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
+#include "i18n.h"
 #include "imgui_internal.h"
 #include "json.h"
 #include "library.h"
@@ -113,17 +115,18 @@ static void usage(FILE *to = stderr) {
 static void load_fonts(UiFonts &f, float s) {
     ImGuiIO &io = ImGui::GetIO();
     io.Fonts->Clear();
-    static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x0400, 0x04FF, 0x2010, 0x2027, 0x2190, 0x2193, 0};
-    auto add = [&](float px) {
+    auto add = [&](float px, bool file_names = false) {
         ImFontConfig c;
         c.FontDataOwnedByAtlas = false;
         c.OversampleH = 2;
-        return io.Fonts->AddFontFromMemoryTTF((void *)kRoboto, (int)sizeof kRoboto, px, &c, ranges);
+        ImFont *font = io.Fonts->AddFontFromMemoryTTF((void *)kRoboto, (int)sizeof kRoboto, px, &c, kBaseRanges);
+        if (file_names) glyphs_merge(px, kRoboto, (int)sizeof kRoboto);   // the sizes that show text from files
+        return font;
     };
-    f.body = add(24 * s);
-    f.small = add(19 * s);
-    f.big = add(29 * s);
-    f.title = add(40 * s);
+    f.body = add(24 * s, true);
+    f.small = add(19 * s, true);
+    f.big = add(29 * s, true);
+    f.title = add(40 * s, true);   // the Language tab's heading is in the launcher's language
     f.logo = add(66 * s);
     io.FontDefault = f.body;
 }
@@ -221,7 +224,8 @@ static int run_hub(Library &lib, int w, int h, bool fullscreen, const std::strin
         int pw, ph;
         SDL_GetWindowSizeInPixels(win, &pw, &ph);
         float s = std::min(pw / 1280.0f, ph / 800.0f);
-        if (fabsf(s - scale) > 0.01f) {
+        bool new_glyphs = glyphs_changed();
+        if (fabsf(s - scale) > 0.01f || new_glyphs) {
             scale = s;
             load_fonts(ui.fonts, s);
             style(s);
@@ -245,7 +249,8 @@ static int run_hub(Library &lib, int w, int h, bool fullscreen, const std::strin
             step++;
             if (op == "frames" && parts.size() > 1) wait_frames = atoi(parts[1].c_str());
             else if (op == "tab" && parts.size() > 1)
-                ui.set_tab(parts[1] == "settings" ? Ui::Tab::Settings : parts[1] == "about" ? Ui::Tab::About : Ui::Tab::Games);
+                ui.set_tab(parts[1] == "settings" ? Ui::Tab::Settings : parts[1] == "language" ? Ui::Tab::Language
+                           : parts[1] == "about" ? Ui::Tab::About : Ui::Tab::Games);
             else if (op == "browse" && parts.size() > 2) ui.open_browse(parts[1], st.substr(op.size() + parts[1].size() + 2));
             else if (op == "add" && parts.size() > 2) ui.start_check(parts[1], st.substr(op.size() + parts[1].size() + 2));
             else if (op == "prepare" && parts.size() > 1) ui.start_prepare(parts[1], parts.size() > 2 && parts[2] == "shaders");
@@ -525,6 +530,7 @@ int main(int argc, char **argv) {
         }
     }
     lib.load();
+    i18n::init(lib.home(), update_ini_value(lib.home(), "language"));   // the language the launcher and the games share (Language tab, F1 menu); CB_LAUNCHER_LANG wins for a run
 #ifdef _WIN32
     if (action == "--openh264") {
         if (args.size() != 1 || (args[0] != "on" && args[0] != "off")) return usage(), 2;

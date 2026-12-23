@@ -18,6 +18,9 @@ extern "C" {
 #include "ui_text.h"
 }
 
+// Country-Box: true when a dropdown was open in the last laid-out frame (B / Esc close it, not the menu); clears.
+bool opt_dropdown_was_open(void);
+
 void opt_begin(const char *id, float scale);
 void opt_end(void);
 // The height the next pages leave free under their panes (the menu's bottom row).
@@ -30,6 +33,9 @@ void opt_focus_key(const char *key);
 void opt_disable_next(UiTextId note);
 // Country-Box: text added under the next row's description (the options it cannot take and why).
 void opt_desc_extra_next(const char *text);
+// The next row also reads in English, for someone who cannot read the menu's language: its label gets the English label
+// in parentheses, and english_value (NULL: none) goes on a second line under the value.
+void opt_english_next(const char *english_value);
 
 // Page text that is not a row: a group heading in the accent colour, a wrapped paragraph (warn: the warning colour).
 void opt_group(UiTextId title);

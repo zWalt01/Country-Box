@@ -366,26 +366,37 @@ static void set_env(const char *name, const char *value) { setenv(name, value ? 
 static void probe_oe(void) {
     char *keep_lang = cfg_get("MP4_LANG") ? strdup(cfg_get("MP4_LANG")) : NULL;
     char *keep_locale = cfg_get("MP4_LOCALE") ? strdup(cfg_get("MP4_LOCALE")) : NULL;
-    static const struct { const char *lang, *locale, *want; } cases[] = {
+    char *keep_menu = cfg_get("MP4_MENU_LANG") ? strdup(cfg_get("MP4_MENU_LANG")) : NULL;
+    static const struct { const char *lang, *locale, *want, *menu; } cases[] = {
         {NULL, "en-US", "en-US"}, {NULL, "be-BY", "en-US"}, {NULL, "xx", "en-US"},     {NULL, "ja-JP", "ja"},
         {NULL, "fr-CA", "fr-CA"}, {NULL, "es-MX", "es-419"}, {NULL, "es_ES", "es"},     {NULL, "zh-Hant-TW", "zh-Hant"},
         {NULL, "zh-CN", "zh-Hans"}, {NULL, "en-GB", "en-GB"}, {NULL, "ru", "ru"},       {"ja", "fr-FR", "ja"},
         {"en-US", NULL, "en-US"}, {"zh-CN", NULL, "zh-Hans"}, {"zh-TW", NULL, "zh-Hant"},
-        {"zh-Hans", NULL, "zh-Hans"}, {"zh-Hant", NULL, "zh-Hant"}};
+        {"zh-Hans", NULL, "zh-Hans"}, {"zh-Hant", NULL, "zh-Hant"},
+        // the menu language: over the locale, under MP4_LANG; one the games lack (ru) leaves the locale in charge
+        {NULL, "fr-FR", "en-US", "en"}, {NULL, "pt-BR", "en-US", "en"}, {NULL, "en-GB", "en-GB", "en"},
+        {NULL, "fr-FR", "fr", "ru"},    {"ja", "fr-FR", "ja", "en"},
+        // "Automatic" game language follows the menu language (the launcher's): any language the game has
+        {NULL, "fr-FR", "de", "de"},    {NULL, "en-US", "ko", "ko"},    {NULL, "fr-FR", "zh-Hant", "zh-Hant"},
+        // Portuguese: Brazil has its own language (Returns HD 1.1.0), Portugal and the rest keep "pt"
+        {NULL, "pt-BR", "pt-BR", NULL}, {NULL, "pt-PT", "pt", NULL}, {"pt-BR", "fr-FR", "pt-BR", NULL}};
     int bad = 0;
     printf("oe: configured language (MP4_LANG=%s) is %s\n", keep_lang ? keep_lang : "", lang());
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
         set_env("MP4_LANG", cases[i].lang);
         set_env("MP4_LOCALE", cases[i].locale);
+        set_env("MP4_MENU_LANG", cases[i].menu);
         const char *got = lang();
         if (strcmp(got, cases[i].want)) {
             bad++;
-            printf("  FAIL: language for MP4_LANG=%s MP4_LOCALE=%s is %s, not %s\n", cases[i].lang ? cases[i].lang : "",
-                   cases[i].locale ? cases[i].locale : "", got, cases[i].want);
+            printf("  FAIL: language for MP4_LANG=%s MP4_LOCALE=%s MP4_MENU_LANG=%s is %s, not %s\n",
+                   cases[i].lang ? cases[i].lang : "", cases[i].locale ? cases[i].locale : "",
+                   cases[i].menu ? cases[i].menu : "", got, cases[i].want);
         }
     }
     set_env("MP4_LANG", NULL);
     set_env("MP4_LOCALE", NULL);
+    set_env("MP4_MENU_LANG", NULL);
     char sys[16];
     snprintf(sys, sizeof sys, "%s", lang());
     set_env("MP4_LOCALE", "en-US");
@@ -393,6 +404,8 @@ static void probe_oe(void) {
     snprintf(def, sizeof def, "%s", lang());
     set_env("MP4_LANG", keep_lang);
     set_env("MP4_LOCALE", keep_locale);
+    set_env("MP4_MENU_LANG", keep_menu);
+    free(keep_menu);
     free(keep_lang);
     free(keep_locale);
     checks++;
@@ -1040,7 +1053,7 @@ static void probe_fonts(void) {
 // The host catalog (ui_text.c): every menu id has its own English and Russian text, the software keyboard keeps its
 // game-language rows, and menu_text follows MP4_MENU_LANG.
 static void probe_menu_text(void) {
-    static const char *const langs[] = {"en", "ja", "fr", "de", "it", "es", "nl", "pt", "ru", "zh-Hans", "zh-Hant", "ko"};
+    static const char *const langs[] = {"en", "ja", "fr", "de", "it", "es", "nl", "pt", "pt-BR", "ru", "zh-Hans", "zh-Hant", "ko"};
     for (int id = UI_MENU_FIRST; id <= UI_MENU_LAST_ID; id++) {
         CHECK(ui_text_defined("en", (UiTextId)id) && ui_text_defined("ru", (UiTextId)id), "menu text id %d lacks en or ru", id);
         CHECK(*ui_text_in("en", (UiTextId)id) && *ui_text_in("ru", (UiTextId)id), "menu text id %d is empty", id);
