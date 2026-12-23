@@ -1,0 +1,7 @@
+# Tropical Freeze 1.0.2 (update v131072): the same two fixed-step sites as patches-dkctf-v0.txt, at their 1.0.2 offsets
+# (found by function name: CGameArchitectureSupport::Update +0x70 and CPhysicsWorld::CPhysicsWorld +0x14; the instruction
+# word and the two words after it are the 1.0.0 ones). Both instructions construct the high half of the float step; the
+# following MOVK supplies the low half. Offsets from the comments on pull request #34.
+set dkctf120 CB_DKCTF_120 0
+site dkctf120 main 1b571c 52a79108 52a78108
+site dkctf120 main 68fef4 52a79108 52a78108

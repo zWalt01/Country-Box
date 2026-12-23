@@ -64,7 +64,7 @@ static const SettingOption o_vsync[] = {
 // VARIABLE / 60 / 90: 90 is the Steam Deck OLED panel's rate; both wait for the real-time step
 static const SettingOption o_refresh[] = {
     OPT("60", "60", UI_SET_REFRESH_60), OPT_NA("90", "90", UI_SET_REFRESH_90, UI_SET_NA_FIXED_STEP),
-    OPT_NA("variable", "variable", UI_SET_REFRESH_VARIABLE, UI_SET_NA_FIXED_STEP),
+    OPT("120", "120", UI_SET_REFRESH_120), OPT_NA("variable", "variable", UI_SET_REFRESH_VARIABLE, UI_SET_NA_FIXED_STEP),
 };
 static const SettingOption o_perf[] = {
     OPT("off", "off", UI_MENU_PERF_OFF), OPT("fps", "fps", UI_MENU_PERF_FPS), OPT("full", "full", UI_MENU_PERF_FULL),
@@ -133,7 +133,7 @@ static const struct { const char *key, *text; } shorts[] = {
     {"video.aspect", "SHAPE"}, {"video.aspect=fit", "BARS"}, {"video.aspect=stretch", "FILL"}, {"video.aspect=native", "16:10"},
     {"video.anisotropy", "TEXTURES"}, {"video.anisotropy=game", "GAME"}, {"video.vsync", "VSYNC"},
     {"video.vsync=mailbox", "FAST"}, {"video.vsync=fifo", "ON"}, {"video.vsync=immediate", "OFF"},
-    {"video.refresh", "REFRESH"}, {"video.refresh=60", "60 HZ"}, {"video.refresh=90", "90 HZ"},
+    {"video.refresh", "REFRESH"}, {"video.refresh=60", "60 HZ"}, {"video.refresh=90", "90 HZ"}, {"video.refresh=120", "120 HZ"},
     {"video.refresh=variable", "VRR"}, {"video.perf_overlay", "OVERLAY"}, {"video.perf_overlay=off", "OFF"},
     {"video.perf_overlay=fps", "FPS"}, {"video.perf_overlay=full", "FULL"}, {"sound.volume", "VOLUME"},
     {"controls.pad_layout", "BUTTONS"}, {"controls.pad_layout=auto", "AUTO"}, {"controls.pad_layout=nintendo", "SWITCH"},
@@ -428,6 +428,10 @@ static int dump(const char *lang) {
     return 0;
 }
 
+// Country-Box: the screen check's override, which the Video > Frame rate popup sets; a key of --settings-set that is not
+// a row, so neither the launcher's pages nor the menu list it.
+#define ALLOW_120_KEY "video.allow_120"
+
 static int set_pairs(int n, char **pairs) {
     FILE *f = stdout;
     const char *errors[64];
@@ -446,6 +450,10 @@ static int set_pairs(int n, char **pairs) {
         }
         memcpy(key, pairs[i], (size_t)(eq - pairs[i]));
         key[eq - pairs[i]] = 0;
+        if (!strcmp(key, ALLOW_120_KEY)) {   // no row: only "Use 120 anyway" sets it
+            if (strcmp(eq + 1, "0") && strcmp(eq + 1, "1")) errors[ne++] = strdup("video.allow_120 takes 0 or 1");
+            continue;
+        }
         const SettingRow *r = settings_find(key);
         char msg[256];
         if (!r) {
@@ -484,6 +492,14 @@ static int set_pairs(int n, char **pairs) {
         const char *eq = strchr(pairs[i], '=');
         memcpy(key, pairs[i], (size_t)(eq - pairs[i]));
         key[eq - pairs[i]] = 0;
+        if (!strcmp(key, ALLOW_120_KEY)) {
+            cfg_set("MP4_ALLOW_120", eq + 1);
+            restart = 1;
+            fputs(i ? ", {\"key\": " : "{\"key\": ", f), json_str(f, key);
+            fputs(", \"value\": ", f), json_str(f, eq + 1);
+            fputs("}", f);
+            continue;
+        }
         const SettingRow *r = settings_find(key);
         settings_set(r, eq + 1);
         const CfgMeta *m = cfg_meta(r->cfg);

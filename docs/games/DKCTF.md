@@ -131,13 +131,16 @@ Samples (1 kHz, including when the thread waits): C library 83 % (66 % waiting o
 
 The first cutscene (149 s) is skipped to 0.0 s; "measuring" starts 19.0 s after the warp; the airplane intro with the Y/X prompt is visible. 5 900 frames: 16.67 ms mean, p99 21.24, 3 frames > 33.4 ms; CPU 9.67 ms per frame (game thread 4.29).
 
-## Experimental native 120 fps (Tropical Freeze 1.0.0)
+## Experimental native 120 fps (Tropical Freeze 1.0.0 and 1.0.2)
 
-Prepare the game with this version, then launch with `CB_DKCTF_120=1 %command%` in Steam, or set
-`CB_DKCTF_120=1` when running the game binary directly. Restart without the variable for stock 60 fps.
-The generator checks the retail main SHA-256. The runtime switches two lifted instruction sites, the in-memory
-signed frame-step pair and the host vsync clock together. The original game files and saves use the same layout.
-This is a fixed 120 Hz simulation. Sustained missed frames can slow play; a display that supports 120 Hz is needed to see all frames.
+Prepare the game with this version, choose **Video > Frame rate > 120 (experimental)** (launcher Settings, or F1 in
+the game) and start the game again. `CB_DKCTF_120=1` or `=0`, when set, overrides the menu. 1.0.2 uses the offsets
+posted on pull request #34; its frame-step data pair is searched in rodata at start, and the game stays at 60 fps if it
+is not found exactly once.
+
+On a screen below 120 Hz the game stays at 60 fps unless you pick **Use 120 anyway** in the launcher's or the F1 menu's
+warning, which lifts the check and presents without V-Sync (waiting for the screen would give slow motion). Tried on
+1.0.2 (Arch Linux, RTX 3070 Ti, 60 Hz screen): normal speed at 120 fps with V-Sync off.
 
 In a 1080p RX 7900 XT test of the same timing changes, a 6.5-second interval in 1-1 advanced the level
 clock by 6.5 seconds over 780 guest presents. The whole 74.1-second sample averaged 113.4 fps (8.32 ms median).
