@@ -74,6 +74,10 @@ static const SettingOption o_pad_layout[] = {
     OPT("xbox", "xbox", UI_MENU_PAD_LAYOUT_XBOX), OPT("xbox_prompts", "xbox_prompts", UI_MENU_PAD_LAYOUT_XBOX_PROMPTS),
 };
 static const SettingOption o_on_off[] = {OPT("off", "0", UI_MENU_OFF), OPT("on", "1", UI_MENU_ON)};
+static const SettingOption o_speakers[] = {   // audio_mixer.c audio_host_channels
+    OPT("auto", "auto", UI_SET_SPEAKERS_AUTO), OPT("stereo", "2", UI_SET_SPEAKERS_STEREO),
+    LIT("5.1", "6", "5.1"),
+};
 static const SettingOption o_menu_lang[] = {
     OPT("auto", "", UI_MENU_MENU_LANG_AUTO), OPT("en", "en", UI_MENU_LANGNAME_EN), OPT("ru", "ru", UI_MENU_LANGNAME_RU),
 };
@@ -97,6 +101,7 @@ static SettingRow rows[] = {
     {"video.refresh", "MP4_REFRESH", "video", ALL, CHOICE(o_refresh), "60", NULL, NULL, NA},
     {"video.perf_overlay", "MP4_PERF_OVERLAY", "video", ALL, CHOICE(o_perf), "off", NULL, NULL, NA},
     {"sound.volume", "MP4_VOLUME", "sound", ALL, RANGE(0, 100, 5, "%"), "100", NULL, NULL, NA},
+    {"sound.speakers", "MP4_AUDIO_CHANNELS", "sound", ALL, CHOICE(o_speakers), "auto", NULL, NULL, NA},
     {"controls.pad_layout", "MP4_PAD_LAYOUT", "controls", ALL, CHOICE(o_pad_layout), "auto", NULL, NULL, NA},
     {"controls.rumble_strength", "MP4_RUMBLE_STRENGTH", "controls", ALL, RANGE(0, 300, 10, "%"), "130", NULL, NULL, NA},
     {"controls.rumble_curve", "MP4_RUMBLE_CURVE", "controls", ALL, RANGE(0.2f, 1.5f, 0.05f, ""), "0.6", NULL, NULL, NA},
@@ -114,7 +119,7 @@ static const UiTextId row_text[][2] = {
     {UI_MENU_ANISOTROPY, UI_MENU_ANISOTROPY_DESC},
     {UI_SET_VSYNC, UI_SET_VSYNC_DESC}, {UI_SET_REFRESH, UI_SET_REFRESH_DESC},
     {UI_MENU_PERF_OVERLAY, UI_MENU_PERF_OVERLAY_DESC},
-    {UI_MENU_VOLUME, UI_MENU_VOLUME_DESC},
+    {UI_MENU_VOLUME, UI_MENU_VOLUME_DESC}, {UI_SET_SPEAKERS, UI_SET_SPEAKERS_DESC},
     {UI_MENU_PAD_LAYOUT, UI_MENU_PAD_LAYOUT_DESC}, {UI_MENU_RUMBLE_STRENGTH, UI_MENU_RUMBLE_STRENGTH_DESC},
     {UI_MENU_RUMBLE_CURVE, UI_MENU_RUMBLE_CURVE_DESC}, {UI_MENU_RUMBLE_TRIGGERS, UI_MENU_RUMBLE_TRIGGERS_DESC},
     {UI_MENU_STICK_DEADZONE, UI_MENU_STICK_DEADZONE_DESC},
@@ -136,6 +141,8 @@ static const struct { const char *key, *text; } shorts[] = {
     {"video.refresh", "REFRESH"}, {"video.refresh=60", "60 HZ"}, {"video.refresh=90", "90 HZ"},
     {"video.refresh=variable", "VRR"}, {"video.perf_overlay", "OVERLAY"}, {"video.perf_overlay=off", "OFF"},
     {"video.perf_overlay=fps", "FPS"}, {"video.perf_overlay=full", "FULL"}, {"sound.volume", "VOLUME"},
+    {"sound.speakers", "SPEAKERS"}, {"sound.speakers=auto", "AUTO"}, {"sound.speakers=stereo", "2.0"},
+    {"sound.speakers=5.1", "5.1"},
     {"controls.pad_layout", "BUTTONS"}, {"controls.pad_layout=auto", "AUTO"}, {"controls.pad_layout=nintendo", "SWITCH"},
     {"controls.pad_layout=xbox", "XBOX"}, {"controls.pad_layout=xbox_prompts", "XBOX+"},
     {"controls.rumble_strength", "RUMBLE"}, {"controls.rumble_curve", "CURVE"},

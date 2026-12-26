@@ -228,6 +228,36 @@
       }
     },
     {
+      "id": "rhd_speakers",
+      "label": "Speakers",
+      "group": "Returns HD",
+      "in": "dkcrhd",
+      "help": "Automatic uses 5.1 on a 5.1 or 7.1 output. The game's stereo sound is spread over the speakers.",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "audio_channels": "auto"
+          }
+        },
+        {
+          "label": "Stereo",
+          "set": {
+            "audio_channels": "2"
+          }
+        },
+        {
+          "label": "5.1 surround",
+          "set": {
+            "audio_channels": "6"
+          }
+        }
+      ],
+      "defaults": {
+        "audio_channels": "auto"
+      }
+    },
+    {
       "id": "rhd_pad",
       "label": "Button prompts",
       "group": "Returns HD",
@@ -369,6 +399,36 @@
       ],
       "defaults": {
         "anisotropy": "game"
+      }
+    },
+    {
+      "id": "tf_speakers",
+      "label": "Speakers",
+      "group": "Tropical Freeze",
+      "in": "dkctf",
+      "help": "Automatic uses the game's own 5.1 mix on a 5.1 or 7.1 output.",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "audio_channels": "auto"
+          }
+        },
+        {
+          "label": "Stereo",
+          "set": {
+            "audio_channels": "2"
+          }
+        },
+        {
+          "label": "5.1 surround",
+          "set": {
+            "audio_channels": "6"
+          }
+        }
+      ],
+      "defaults": {
+        "audio_channels": "auto"
       }
     },
     {

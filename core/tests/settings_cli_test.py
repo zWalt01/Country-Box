@@ -59,9 +59,12 @@ def main():
     check(all({'min', 'max', 'step', 'unit'} <= set(row) for row in r.values() if row['type'] == 'range'),
           'range rows give min, max, step, unit')
     for key in ('video.display_mode', 'video.window_size', 'video.upscaler', 'video.sharpness', 'video.aspect',
-                'video.anisotropy', 'video.vsync', 'video.refresh', 'video.perf_overlay', 'sound.volume'):
+                'video.anisotropy', 'video.vsync', 'video.refresh', 'video.perf_overlay', 'sound.volume',
+                'sound.speakers'):
         check(key in r, f'{key} is in the model')
     check(r['sound.volume']['value'] == '70', 'the file\'s value is the row\'s value (volume 70)')
+    check(r['sound.speakers']['value'] == 'auto' and r['sound.speakers']['restart'],
+          'a file without the speakers key: auto, applied at the next start')
     ref = {o['value']: o for o in r['video.refresh']['options']}
     check(ref['60']['unavailable'] is None and ref['90']['unavailable'] and ref['variable']['unavailable'],
           'refresh: 60 available, 90 and variable unavailable with a reason')

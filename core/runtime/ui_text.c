@@ -97,6 +97,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_MODE_DOCKED] = "Docked", [UI_MENU_MODE_HANDHELD] = "Handheld",
 
     [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Master volume of the game.",
+    [UI_SET_SPEAKERS] = "Speakers",
+    [UI_SET_SPEAKERS_DESC] = "Stereo or 5.1 surround. Auto picks 5.1 when the sound output has 6 or more channels. "
+        "Returns HD's stereo sound is spread over the 5.1 speakers. Applies the next time the game starts.",
+    [UI_SET_SPEAKERS_AUTO] = "Auto", [UI_SET_SPEAKERS_STEREO] = "Stereo",
 
     [UI_MENU_MOTION] = "Motion controls", [UI_MENU_MOTION_DESC] = "Aiming with the controller's gyroscope.",
     [UI_MENU_RUMBLE_STRENGTH] = "Vibration strength",
@@ -366,6 +370,10 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_MODE_DOCKED] = "В док-станции", [UI_MENU_MODE_HANDHELD] = "Портативный",
 
     [UI_MENU_VOLUME] = "Громкость", [UI_MENU_VOLUME_DESC] = "Общая громкость игры.",
+    [UI_SET_SPEAKERS] = "Динамики",
+    [UI_SET_SPEAKERS_DESC] = "Стерео или объёмный звук 5.1. «Авто» включает 5.1, когда у звукового выхода 6 и больше "
+        "каналов. Стереозвук Returns HD распределяется по динамикам 5.1. Действует после перезапуска игры.",
+    [UI_SET_SPEAKERS_AUTO] = "Авто", [UI_SET_SPEAKERS_STEREO] = "Стерео",
 
     [UI_MENU_MOTION] = "Управление движением", [UI_MENU_MOTION_DESC] = "Прицеливание гироскопом контроллера.",
     [UI_MENU_RUMBLE_STRENGTH] = "Сила вибрации",
