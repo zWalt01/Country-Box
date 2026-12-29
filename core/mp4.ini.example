@@ -25,6 +25,9 @@
 # gpu_index = 0
 # Anisotropic filtering for mipmapped world textures. game keeps the original filters. 2, 4, 8 and 16 apply after restart.
 # anisotropy = game
+# Anti-aliasing of the finished picture, applied before it is scaled to the window: off, fxaa or smaa. Both work in both
+# games. SMAA keeps more detail and sharp text than FXAA and costs a little more. Takes effect at once.
+# anti_aliasing = off
 
 [language]
 # The game's language, a Switch language code: ja, en-US, en-GB, fr, fr-CA, de, it, es, es-419, zh-Hans, zh-Hant, ko

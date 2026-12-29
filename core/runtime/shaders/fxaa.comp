@@ -1,0 +1,101 @@
+// Country-Box: FXAA on the present path (runtime/vk_aa.c, MP4_ANTI_ALIASING=fxaa).
+//
+// Written for this project: an edge-directed post-process filter of the kind Timothy Lottes' FXAA introduced (find
+// high-contrast pixels by luma, work out the edge's direction, walk along the edge to both its ends, and move the
+// sample across the edge by how far the pixel sits from the nearer end), plus a low-pass blend for single-pixel detail.
+// It is not NVIDIA's FXAA 3.11 source. The input is the game's picture as the game encoded it (gamma space, which is
+// what FXAA expects); the output is encoded the same way.
+//
+// Read: `img`, the picture (RGBA16F, linear filter, clamp to edge). Written: `dst`, the same size.
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D img;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D dst;
+
+layout(push_constant) uniform Params {
+    vec4 size;   // width, height, 1 / width, 1 / height
+    vec4 tune;   // edge threshold (relative), edge threshold (absolute minimum), sub-pixel amount, unused
+} pc;
+
+const int STEPS = 12;
+// How far apart the samples along the edge are, in pixels; the search reaches 26.5 pixels each way.
+const float STEP_LEN[STEPS] = float[](1.0, 1.0, 1.0, 1.0, 1.0, 1.5, 2.0, 2.0, 2.0, 2.0, 4.0, 8.0);
+
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+vec3 texel(ivec2 p) { return texelFetch(img, clamp(p, ivec2(0), ivec2(pc.size.xy) - 1), 0).rgb; }
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(pc.size.x) || p.y >= int(pc.size.y)) return;
+
+    vec3 cM = texel(p), cN = texel(p + ivec2(0, -1)), cS = texel(p + ivec2(0, 1));
+    vec3 cW = texel(p + ivec2(-1, 0)), cE = texel(p + ivec2(1, 0));
+    float lM = luma(cM), lN = luma(cN), lS = luma(cS), lW = luma(cW), lE = luma(cE);
+
+    // 1. Is there contrast worth filtering? Flat areas and faint texture pass through untouched.
+    float hi = max(max(max(lN, lS), max(lW, lE)), lM);
+    float lo = min(min(min(lN, lS), min(lW, lE)), lM);
+    float range = hi - lo;
+    if (range < max(pc.tune.y, hi * pc.tune.x)) {
+        imageStore(dst, p, vec4(cM, 1.0));
+        return;
+    }
+
+    vec3 cNW = texel(p + ivec2(-1, -1)), cNE = texel(p + ivec2(1, -1));
+    vec3 cSW = texel(p + ivec2(-1, 1)), cSE = texel(p + ivec2(1, 1));
+    float lNW = luma(cNW), lNE = luma(cNE), lSW = luma(cSW), lSE = luma(cSE);
+
+    // 2. Single-pixel detail: how far the pixel is from the 3x3 tent filter of its neighbourhood, relative to the contrast.
+    vec3 low = (cM * 4.0 + (cN + cS + cW + cE) * 2.0 + (cNW + cNE + cSW + cSE)) * (1.0 / 16.0);
+    float sub = smoothstep(0.0, 1.0, clamp(abs(luma(low) - lM) / range, 0.0, 1.0));
+    sub = sub * sub * pc.tune.z;
+
+    // 3. Which way does the edge run? Luma changing from top to bottom means a horizontal edge.
+    float changeY = abs((lNW + 2.0 * lN + lNE) - (lSW + 2.0 * lS + lSE));
+    float changeX = abs((lNW + 2.0 * lW + lSW) - (lNE + 2.0 * lE + lSE));
+    bool horizontal = changeY >= changeX;
+
+    // 4. The neighbour across the edge: the one that differs most. The edge itself lies half a pixel towards it.
+    float lA = horizontal ? lN : lW, lB = horizontal ? lS : lE;
+    float dA = abs(lA - lM), dB = abs(lB - lM);
+    bool towardA = dA >= dB;
+    float gradient = max(dA, dB);
+    float lMid = 0.5 * (lM + (towardA ? lA : lB));
+    vec2 across = horizontal ? vec2(0.0, towardA ? -1.0 : 1.0) : vec2(towardA ? -1.0 : 1.0, 0.0);
+    vec2 along = horizontal ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    vec2 inv = pc.size.zw;
+    vec2 centre = (vec2(p) + 0.5) * inv;
+    vec2 onEdge = centre + 0.5 * across * inv;   // a bilinear sample here averages the pixel and its neighbour across
+
+    // 5. Walk along the edge both ways until the boundary's luma leaves the starting average by a quarter of the gradient.
+    float walkN = 0.0, walkP = 0.0, endN = 0.0, endP = 0.0;
+    bool doneN = false, doneP = false;
+    float limit = 0.25 * gradient;
+    for (int i = 0; i < STEPS; i++) {
+        if (!doneN) {
+            walkN += STEP_LEN[i];
+            endN = luma(textureLod(img, onEdge - along * walkN * inv, 0.0).rgb) - lMid;
+            doneN = abs(endN) >= limit;
+        }
+        if (!doneP) {
+            walkP += STEP_LEN[i];
+            endP = luma(textureLod(img, onEdge + along * walkP * inv, 0.0).rgb) - lMid;
+            doneP = abs(endP) >= limit;
+        }
+        if (doneN && doneP) break;
+    }
+
+    // 6. How far to move the sample across the edge. Only when the nearer end's luma deviates to the other side of the
+    //    average than this pixel does: then the pixel sits on a step that the neighbouring colour should soften.
+    bool nearIsN = walkN < walkP;
+    float nearDist = nearIsN ? walkN : walkP;
+    float nearEnd = nearIsN ? endN : endP;
+    float shift = ((lM - lMid) < 0.0) == (nearEnd < 0.0) ? 0.0 : 0.5 - nearDist / (walkN + walkP);
+
+    vec3 moved = textureLod(img, centre + across * shift * inv, 0.0).rgb;
+    float lowAmount = sub * (1.0 - 2.0 * shift);
+    imageStore(dst, p, vec4(mix(moved, low, lowAmount), 1.0));
+}

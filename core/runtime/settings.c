@@ -46,6 +46,9 @@ static const SettingOption o_render_scale[] = {
 static const SettingOption o_upscaler[] = {
     OPT("fsr", "fsr", UI_MENU_UPSCALER_FSR), OPT("bilinear", "bilinear", UI_MENU_UPSCALER_BILINEAR),
 };
+static const SettingOption o_aa[] = {   // vk_aa.c: filters of the finished picture, the same in both games
+    OPT("off", "off", UI_MENU_OFF), OPT("fxaa", "fxaa", UI_SET_AA_FXAA), OPT("smaa", "smaa", UI_SET_AA_SMAA),
+};
 static const SettingOption o_aspect[] = {   // Tropical Freeze draws 16:10 itself (dktf_aspect.c, read at start)
     OPT("fit", "fit", UI_MENU_ASPECT_FIT), OPT("stretch", "stretch", UI_MENU_ASPECT_STRETCH),
     OPT("native", "native", UI_MENU_ASPECT_NATIVE),
@@ -88,6 +91,7 @@ static SettingRow rows[] = {
     {"video.window_size", "MP4_WINDOW_SIZE", "video", ALL, CHOICE(o_window_size), "1920x1080", "1280x800", "1280x800", NA},
     {"video.render_resolution", "MP4_OPERATION_MODE", "video", ALL, CHOICE(o_render_res), "1920x1080", "1280x720", "1280x720", NA},
     {"video.render_scale", "MP4_RENDER_SCALE", "video", R, CHOICE(o_render_scale), "100", NULL, NULL, UI_SET_NA_RENDER_SCALE},
+    {"video.anti_aliasing", "MP4_ANTI_ALIASING", "video", ALL, CHOICE(o_aa), "off", NULL, NULL, NA},
     {"video.upscaler", "MP4_UPSCALER", "video", ALL, CHOICE(o_upscaler), "fsr", NULL, NULL, NA},
     {"video.sharpness", "MP4_SHARPNESS", "video", ALL, RANGE(0, 100, 5, "%"), "80", NULL, NULL, NA},
     {"video.aspect", "MP4_ASPECT", "video", R, CHOICE(o_aspect_r), "fit", NULL, NULL, NA},
@@ -109,6 +113,7 @@ static SettingRow rows[] = {
 static const UiTextId row_text[][2] = {
     {UI_SET_DISPLAY_MODE, UI_SET_DISPLAY_MODE_DESC}, {UI_MENU_WINDOW_SIZE, UI_SET_WINDOW_SIZE_DESC},
     {UI_SET_RENDER_RES, UI_SET_RENDER_RES_DESC}, {UI_MENU_RENDER_SCALE, UI_SET_RENDER_SCALE_DESC},
+    {UI_SET_AA, UI_SET_AA_DESC},
     {UI_MENU_UPSCALER, UI_SET_UPSCALER_DESC}, {UI_MENU_SHARPNESS, UI_SET_SHARPNESS_DESC},
     {UI_MENU_ASPECT, UI_MENU_ASPECT_DESC}, {UI_MENU_ASPECT, UI_MENU_ASPECT_DESC},
     {UI_MENU_ANISOTROPY, UI_MENU_ANISOTROPY_DESC},
@@ -132,6 +137,8 @@ static const struct { const char *key, *text; } shorts[] = {
     {"video.upscaler=fsr", "FSR 1"}, {"video.upscaler=bilinear", "BASIC"}, {"video.sharpness", "SHARPEN"},
     {"video.aspect", "SHAPE"}, {"video.aspect=fit", "BARS"}, {"video.aspect=stretch", "FILL"}, {"video.aspect=native", "16:10"},
     {"video.anisotropy", "TEXTURES"}, {"video.anisotropy=game", "GAME"}, {"video.vsync", "VSYNC"},
+    {"video.anti_aliasing", "AA"}, {"video.anti_aliasing=off", "OFF"}, {"video.anti_aliasing=fxaa", "FXAA"},
+    {"video.anti_aliasing=smaa", "SMAA"},
     {"video.vsync=mailbox", "FAST"}, {"video.vsync=fifo", "ON"}, {"video.vsync=immediate", "OFF"},
     {"video.refresh", "REFRESH"}, {"video.refresh=60", "60 HZ"}, {"video.refresh=90", "90 HZ"},
     {"video.refresh=variable", "VRR"}, {"video.perf_overlay", "OVERLAY"}, {"video.perf_overlay=off", "OFF"},

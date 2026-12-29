@@ -1,0 +1,19 @@
+// Country-Box: SMAA 1x, pass 1 of 3 (runtime/vk_aa.c, MP4_ANTI_ALIASING=smaa): luma edge detection of the picture.
+// Read: `colorTex` (the picture, RGBA16F, encoded values). Written: `dst`, the edges in .rg (RGBA8, same size).
+#version 450
+#include "smaa_common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D colorTex;
+layout(set = 0, binding = 3, rgba8) uniform writeonly image2D dst;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(pc.metrics.z) || p.y >= int(pc.metrics.w)) return;
+    vec2 texcoord = (vec2(p) + 0.5) * pc.metrics.xy;
+    vec4 offset[3];
+    SMAAEdgeDetectionVS(texcoord, offset);
+    vec2 edges = SMAALumaEdgeDetectionPS(texcoord, offset, colorTex);
+    imageStore(dst, p, vec4(edges, 0.0, 0.0));
+}

@@ -59,7 +59,7 @@ def main():
     check(all({'min', 'max', 'step', 'unit'} <= set(row) for row in r.values() if row['type'] == 'range'),
           'range rows give min, max, step, unit')
     for key in ('video.display_mode', 'video.window_size', 'video.upscaler', 'video.sharpness', 'video.aspect',
-                'video.anisotropy', 'video.vsync', 'video.refresh', 'video.perf_overlay', 'sound.volume'):
+                'video.anisotropy', 'video.anti_aliasing', 'video.vsync', 'video.refresh', 'video.perf_overlay', 'sound.volume'):
         check(key in r, f'{key} is in the model')
     check(r['sound.volume']['value'] == '70', 'the file\'s value is the row\'s value (volume 70)')
     ref = {o['value']: o for o in r['video.refresh']['options']}
@@ -89,6 +89,19 @@ def main():
 
     code, out, _ = run(exe, ini, '--settings-set', 'video.sharpness=default')
     check(code == 0 and 'sharpness' not in open(ini).read(), '"default" removes the key')
+
+    aa = rows(run(exe, ini, '--settings-dump')[1])['video.anti_aliasing']
+    check(aa['default'] == 'off' and aa['value'] == 'off', 'anti-aliasing is off by default')
+    check([o['value'] for o in aa['options']] == ['off', 'fxaa', 'smaa'] and
+          all(o['unavailable'] is None for o in aa['options']), 'anti-aliasing: off, fxaa, smaa, all available')
+    for value in ('fxaa', 'smaa'):
+        code, out, _ = run(exe, ini, '--settings-set', f'video.anti_aliasing={value}')
+        check(code == 0 and out and out['ok'] and f'anti_aliasing = {value}' in open(ini).read(),
+              f'anti-aliasing {value} is stored as anti_aliasing = {value}')
+    code, out, _ = run(exe, ini, '--settings-set', 'video.anti_aliasing=msaa')
+    check(code == 2 and out and not out['ok'], 'anti-aliasing msaa is refused: it is not offered')
+    run(exe, ini, '--settings-set', 'video.anti_aliasing=default')
+    check('anti_aliasing' not in open(ini).read(), 'anti-aliasing "default" removes the key')
 
     os.remove(ini)
     _, dump, _ = run(exe, ini, '--settings-dump', machine='deck-oled')
