@@ -7,8 +7,8 @@ I'm stepping away from Country-Box. I kept it going with my own time and my own 
 have enough of either to keep maintaining it. Issues and pull requests will no longer be answered or reviewed, and no
 new versions will be released.
 
-To everyone who reported bugs, tested builds, sent pull requests or simply played and shared it: **thank you, from the
-bottom of my heart.** This project became much better than I could have made it alone, and that is because of you.
+To everyone who reported bugs, tested builds, sent pull requests or simply played and shared it: **thank you, I really
+appreciate it.** This project became much better than I could have made it alone, and that is because of you.
 
 The code stays here under the MIT license. If you want to carry it on, please **fork it** and keep building on it — you
 have my blessing. The existing [releases](https://github.com/zWalt01/Country-Box/releases) remain available as they are.
@@ -25,7 +25,7 @@ ninguno de los dos para seguir haciéndolo. Los issues y pull requests ya no se 
 versiones nuevas.
 
 A todos los que reportaron errores, probaron versiones, mandaron pull requests o simplemente lo jugaron y lo
-compartieron: **gracias, desde lo más profundo.** Este proyecto llegó mucho más lejos de lo que yo solo habría podido, y
+compartieron: **gracias, lo aprecio mucho.** Este proyecto llegó mucho más lejos de lo que yo solo habría podido, y
 fue gracias a ustedes.
 
 El código se queda aquí con licencia MIT. Si quieren continuarlo, **hagan un fork** y sigan construyendo sobre él:
