@@ -177,7 +177,11 @@ void Ui::frame(float scale, float t) {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
     art::background(ImGui::GetBackgroundDrawList(), V(0, 0), W, s_, t_);
-    if (lib_.poll_running()) toast("The game closed.", art::kInfo);
+    if (lib_.poll_running()) toast("The game closed.", art::kInfo), request_focus();
+    // While a game runs this window only says so (draw_running covers it). Nothing under that may react: the
+    // game reads the controller whether it has the focus or not, so with the focus left on this window playing also
+    // went through the tabs here and pressed what it found, the OpenH264 licence for one (a text file over the game).
+    const bool playing = lib_.any_running();
     if (checker_ && checker_->done()) {
         update_info_ = checker_->info();
         checker_.reset();
@@ -212,7 +216,7 @@ void Ui::frame(float scale, float t) {
         request_focus();
     }
     // B / Escape goes back
-    bool back = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+    bool back = !playing && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false));
     if (back) {
         if (flow_ == Flow::Moving) {}   // a move is not cancelled halfway; Done closes it
         else if (flow_ == Flow::Choose) migration_choice("later");
@@ -223,14 +227,15 @@ void Ui::frame(float scale, float t) {
         else if (flow_ == Flow::UpdateAsk) decline_update();
         else if (flow_ != Flow::None) finish_flow();
         else if (tab_ != Tab::Games) set_tab(Tab::Games);
-        else if (!lib_.any_running()) flow_ = Flow::QuitAsk, request_focus();   // B on the Games tab: ask first
+        else flow_ = Flow::QuitAsk, request_focus();   // B on the Games tab: ask first
     }
-    if (flow_ == Flow::None) {
+    if (flow_ == Flow::None && !playing) {
         int dir = (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false)) -
                   (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false));
         if (dir) set_tab((Tab)(((int)tab_ + dir + 3) % 3));
     }
 
+    ImGui::BeginDisabled(playing);
     float header_h = 150 * s_, tabs_y = 160 * s_, content_y = 244 * s_, footer_h = 58 * s_;
     draw_header(V(0, 0), V(W.x, header_h));
     ImVec2 cmn(0, content_y), cmx(W.x, W.y - footer_h);
@@ -254,6 +259,7 @@ void Ui::frame(float scale, float t) {
         else draw_update_result(fmn, fmx);
     }
     draw_footer(V(0, W.y - footer_h), W);
+    ImGui::EndDisabled();
     if (lib_.any_running()) draw_running(V(0, 0), W);
     draw_toast(V(0, 0), W);
     ImGui::End();
