@@ -1,6 +1,6 @@
 # Known issues
 
-**[Español](README.es.md)** is the Spanish overview; this page is English only.
+**[Español](OVERVIEW.es.md)** is the Spanish overview; this page is English only.
 
 - **2–4 hitches per level, 50–146 ms** (worst measured 145.7 ms, level 9-9; 2026-11-11): shader
   translation and pipeline time in those frames is 0.0 ms, so this is the game's own CPU work (under

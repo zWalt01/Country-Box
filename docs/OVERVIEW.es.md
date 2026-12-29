@@ -1,3 +1,6 @@
+> [!WARNING]
+> **Country-Box ya no tiene mantenimiento.** Esta página queda como referencia; ver el [README](../README.md).
+
 <div align="center">
 
 # Country-Box
@@ -5,7 +8,7 @@
 **Ports nativos para Linux y Steam Deck de *Donkey Kong Country Returns HD* y *Donkey Kong Country: Tropical Freeze*,
 compilados en tu computadora a partir de tu propia copia.**
 
-[English](../README.md) · [Guía de instalación](INSTALL.md) · [Instalar con un agente de IA](../AGENT-INSTALL.md) ·
+[English](OVERVIEW.md) · [Guía de instalación](INSTALL.md) · [Instalar con un agente de IA](../AGENT-INSTALL.md) ·
 [Problemas conocidos](KNOWN-ISSUES.md) · [Sobre el proyecto](ABOUT.es.md) · [Cambios](../CHANGELOG.md)
 
 

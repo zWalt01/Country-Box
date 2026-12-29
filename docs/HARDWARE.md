@@ -1,6 +1,6 @@
 # Supported hardware
 
-**[Español](README.es.md)** is the Spanish overview; this page is English only.
+**[Español](OVERVIEW.es.md)** is the Spanish overview; this page is English only.
 
 ## Steam Deck
 

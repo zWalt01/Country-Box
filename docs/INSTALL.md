@@ -1,6 +1,6 @@
 # Installing Country-Box
 
-**[Español](README.es.md)** is the Spanish overview; this page is English only.
+**[Español](OVERVIEW.es.md)** is the Spanish overview; this page is English only.
 
 Country-Box does not include any game: you need your own copy, **already extracted** into `exefs/` and `romfs/`.
 It does not extract, decrypt or dump anything. See [../LEGAL.md](../LEGAL.md).
