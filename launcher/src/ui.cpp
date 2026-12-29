@@ -221,6 +221,7 @@ void Ui::frame(float scale, float t) {
         else if (flow_ == Flow::Prepare && prep_ && !prep_->done()) prep_->cancel();
         else if (flow_ == Flow::Updating && update_) update_->cancel();
         else if (flow_ == Flow::UpdateAsk) decline_update();
+        else if (flow_ == Flow::Fps120Ask) keep_60_fps();   // B is "Keep 60", as in the F1 menu
         else if (flow_ != Flow::None) finish_flow();
         else if (tab_ != Tab::Games) set_tab(Tab::Games);
         else if (!lib_.any_running()) flow_ = Flow::QuitAsk, request_focus();   // B on the Games tab: ask first
@@ -251,6 +252,7 @@ void Ui::frame(float scale, float t) {
         else if (flow_ == Flow::Moving) draw_moving(fmn, fmx);
         else if (flow_ == Flow::Choose) draw_choose(fmn, fmx);
         else if (flow_ == Flow::QuitAsk) draw_quit_ask(fmn, fmx);
+        else if (flow_ == Flow::Fps120Ask) draw_fps_ask(fmn, fmx);
         else draw_update_result(fmn, fmx);
     }
     draw_footer(V(0, W.y - footer_h), W);
@@ -1606,7 +1608,9 @@ bool Ui::set_setting(const std::string &key, const std::string &value) {
     if (!g) return false;
     Json ans;
     std::string err;
-    if (!lib_.settings_set(*g, {key + "=" + value}, ans, &err)) {
+    std::vector<std::string> pairs = {key + "=" + value};
+    if (key == "video.refresh" && value != "120") pairs.push_back("video.allow_120=0");   // the next 120 asks again
+    if (!lib_.settings_set(*g, pairs, ans, &err)) {
         toast(err, art::kBad);
         return false;
     }
@@ -1614,11 +1618,58 @@ bool Ui::set_setting(const std::string &key, const std::string &value) {
         toast(ans["errors"][(size_t)0].s("The game refused that value."), art::kBad);
         return false;
     }
-    if (ans["restart"].truthy()) toast("Saved. It applies the next time the game starts.", art::kInfo);
+    // Frame rate 120 on a screen below 120 Hz: ask whether to keep 60 (frame_rate.c holds the game at 60 until the
+    // player uses 120 anyway)
+    SDL_DisplayID disp = SDL_GetPrimaryDisplay();
+    const SDL_DisplayMode *mode = disp ? SDL_GetCurrentDisplayMode(disp) : nullptr;
+    bool ask = key == "video.refresh" && value == "120" && mode && mode->refresh_rate > 0 && mode->refresh_rate < 118;
+    if (ask) fps_ask_hz_ = mode->refresh_rate, flow_ = Flow::Fps120Ask, request_focus();
+    else if (ans["restart"].truthy())
+        toast("Saved. It applies the next time the game starts.", art::kInfo);
     std::string now = value;
     if (ans["changed"].size() > 0) now = ans["changed"][(size_t)0]["value"].s(now.c_str());
     if (Json *cur = dump_row_value(dump_, key)) cur->type = Json::String, cur->str = std::move(now);
     return true;
+}
+
+// "Keep 60": the frame rate goes back to 60.
+void Ui::keep_60_fps() {
+    Game *g = lib_.find(settings_game_);
+    Json ans;
+    std::string err;
+    if (g && lib_.settings_set(*g, {"video.refresh=60", "video.allow_120=0"}, ans, &err) && ans["ok"].truthy()) {
+        if (Json *cur = dump_row_value(dump_, "video.refresh")) cur->type = Json::String, cur->str = "60";
+    } else
+        toast(err.empty() ? "The frame rate could not be saved." : err, art::kBad);
+    finish_flow();
+}
+
+// The other button stores allow_120 (frame_rate.c).
+void Ui::draw_fps_ask(ImVec2 mn, ImVec2 mx) {
+    float cx = (mn.x + mx.x) * 0.5f, cy = (mn.y + mx.y) * 0.5f;
+    float hw = 460 * s_, hh = 170 * s_, bw = 330 * s_, bh = 66 * s_, gap = 20 * s_;
+    panel(V(cx - hw, cy - hh), V(cx + hw, cy + hh), s_);
+    char text[300];
+    snprintf(text, sizeof text,
+             "Your screen runs at %.0f Hz, so the game stays at 60 fps. Using 120 anyway turns V-Sync off (you may see "
+             "tearing), and the game slows down if your PC cannot hold 120.",
+             (double)fps_ask_hz_);
+    ImVec2 ts = text_size(fonts.body, text, 2 * hw - 80 * s_);
+    ImGui::GetWindowDrawList()->AddText(fonts.body, fonts.body->FontSize, V(cx - ts.x * 0.5f, cy - hh + 36 * s_), art::kCream,
+                                        text, nullptr, 2 * hw - 80 * s_);
+    float by = cy + hh - bh - 28 * s_;
+    bool opening = focus_ > 0;
+    Game *g = lib_.find(settings_game_);
+    std::string err;
+    Json ans;
+    if (button("##fpskeep", "Keep 60", V(cx - gap * 0.5f - bw, by), V(bw, bh), IM_COL32(70, 54, 30, 255), true, fonts.big))
+        keep_60_fps();
+    if (opening) GImGui->NavCursorVisible = true;
+    if (button("##fpsanyway", "Use 120 anyway", V(cx + gap * 0.5f, by), V(bw, bh), IM_COL32(150, 90, 40, 255), true, fonts.big)) {
+        if (g && !lib_.settings_set(*g, {"video.allow_120=1"}, ans, &err)) toast(err, art::kBad);
+        else toast("Saved. It applies the next time the game starts.", art::kInfo);
+        finish_flow();
+    }
 }
 
 bool Ui::step_setting(const Json &row, int dir) {

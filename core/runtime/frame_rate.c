@@ -22,6 +22,7 @@
 #include "cfg.h"
 #include "gfx.h"
 #include "host.h"
+#include "settings.h"
 
 #define STEP_SAMPLES 5
 #define STEP_MAX_S (1.0 / 15.0)   // longest step; a longer frame slows the game down
@@ -35,7 +36,7 @@ static uint64_t last_ns;
 static double samples[STEP_SAMPLES];
 static unsigned sample_count, sample_next;
 static _Atomic uint64_t first_present_ns, last_present_ns;
-static int dkctf120;
+static int dkctf120, dkcr120;
 
 // +0 the step the frame update reads; +8 and +12 the frame-time pair (recomp/patches-v131072.txt: the game's
 // {1/60, 1/30} at main+0x13bf400, picked by its frame-rate mode), both the step; +16 half the step, the tolerance of
@@ -51,8 +52,32 @@ static void step_store(float seconds) {
     atomic_store_explicit(step_word, w, memory_order_release);
 }
 
+// 120 fps on a screen that cannot show it: the game would wait for the screen (VSync, or a driver without mailbox) and
+// run in slow motion, or draw frames nobody sees. So Video > Frame rate = 120 means 60 there. The screen is asked
+// once, before the game loads: below 118 Hz (a 120 Hz mode can be 119.88) it stays at 60. Unknown (no display
+// found) allows it. The popup's "Use 120 anyway" (mp4.ini allow_120 = 1; the launcher and the menu clear it when the
+// frame rate leaves 120) and CB_ALLOW_120=1 skip the check: 120 on a 60 Hz screen runs right with Presentation = mailbox.
+#define MIN_HZ_FOR_120 118.0
+
+int frame_120_allowed(void) {
+    static int answer = -1;
+    if (answer >= 0) return answer;
+    const char *force = getenv("CB_ALLOW_120");
+    double hz = (force && *force && strcmp(force, "0")) || cfg_bool("MP4_ALLOW_120") ? 0 : gfx_window_display_hz();
+    answer = !(hz > 0 && hz < MIN_HZ_FOR_120);
+    if (!answer) rt_log("frame rate: the display is %.2f Hz, below 120: staying at 60 fps (CB_ALLOW_120=1 overrides)", hz);
+    return answer;
+}
+
 void frame_step_init(void) {
     dkctf120 = rt_patch_enabled(rt_patch_set("dkctf120"));
+    // Returns HD: its frame steps are halved by the code patches (recomp/patches_dkcr.py), so the display clock is raised
+    dkcr120 = rt_patch_enabled(rt_patch_set("dkcr120"));
+    if (dkcr120) {
+        gfx_vsync_set_hz(120);
+        rt_log("frame rate: Returns HD experimental fixed 1/120 s steps");
+        return;
+    }
     if (dkctf120) {
         gfx_vsync_set_hz(120);
         rt_log("frame rate: Tropical Freeze experimental fixed 1/120 s steps");
@@ -113,7 +138,7 @@ uint64_t frame_step_cap_ns(void) {
 // The frame rate the limit gives, for the performance overlay; 60 without the real-time step, 0 before a frame read it.
 double frame_step_limit_hz(void) {
     if (limit_hz < 0) return 0;
-    if (!step_word) return dkctf120 ? 120 : 60;
+    if (!step_word) return dkctf120 || dkcr120 ? 120 : 60;
     double r = limit_hz ? limit_hz : gfx_window_refresh_hz();
     return r < LIMIT_MIN_HZ ? 60 : r > LIMIT_MAX_HZ ? LIMIT_MAX_HZ : r;
 }

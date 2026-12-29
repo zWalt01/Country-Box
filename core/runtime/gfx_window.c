@@ -429,17 +429,20 @@ static SDL_DisplayID g_rate_disp;
 static int32_t g_rate_mhz;   // millihertz, 0 unknown
 static int32_t g_mon_w, g_mon_h;
 
+static double mode_hz(const SDL_DisplayMode *m) {
+    if (!m) return 0;
+    if (m->refresh_rate_numerator > 0 && m->refresh_rate_denominator > 0)
+        return (double)m->refresh_rate_numerator / m->refresh_rate_denominator;
+    return m->refresh_rate;   // 0: unspecified
+}
+
 // Window thread. force: a display mode changed, measure even on the same display.
 static void refresh_rate_update(int force) {
     SDL_DisplayID d = SDL_GetDisplayForWindow(g_win);
     if (!force && d == g_rate_disp) return;
     g_rate_disp = d;
     const SDL_DisplayMode *m = d ? SDL_GetCurrentDisplayMode(d) : NULL;
-    double hz = 0;
-    if (m && m->refresh_rate_numerator > 0 && m->refresh_rate_denominator > 0)
-        hz = (double)m->refresh_rate_numerator / m->refresh_rate_denominator;
-    else if (m)
-        hz = m->refresh_rate;   // 0: unspecified
+    double hz = mode_hz(m);
     if (m) {
         float pd = m->pixel_density > 0 ? m->pixel_density : 1;
         __atomic_store_n(&g_mon_w, (int32_t)(m->w * pd + 0.5f), __ATOMIC_RELAXED);
@@ -670,6 +673,21 @@ const char *const *gfx_window_vk_extensions(uint32_t *n) {
     return g_vk_ext;
 }
 
+// Country-Box: the refresh rate of the primary display, where the window opens. The 120 fps choice is made before the
+// game loads, so before there is a window: this starts SDL's video thread early (it would start at the first Vulkan
+// call anyway) and asks it. With a window it is the window's own display. 0 unknown (no display, no video driver).
+static void primary_hz_call(void *arg) {
+    SDL_DisplayID d = SDL_GetPrimaryDisplay();
+    *(double *)arg = d ? mode_hz(SDL_GetCurrentDisplayMode(d)) : 0;
+}
+
+double gfx_window_display_hz(void) {
+    double hz = gfx_window_refresh_hz();
+    if (hz > 0 || !video_up()) return hz;
+    window_call(primary_hz_call, &hz);
+    return hz;
+}
+
 // Window thread (window_call from gfx_window_start).
 static void window_create(void *arg) {
     (void)arg;
@@ -748,6 +766,10 @@ static VkPresentModeKHR pick_present_mode(VkPhysicalDevice pd) {
     const char *e = cfg_value("MP4_VK_PRESENT");
     VkPresentModeKHR want = !strcmp(e, "mailbox") ? VK_PRESENT_MODE_MAILBOX_KHR
                           : !strcmp(e, "immediate") ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
+    // Country-Box: 120 fps on a screen below 120 Hz ("Use 120 anyway"): a present that waits for the screen holds the
+    // fixed 1/120 s steps to its rate (slow motion; seen with mailbox selected on Linux, NVIDIA), so do not wait
+    double screen = gfx_window_refresh_hz();
+    if (frame_step_limit_hz() == 120 && screen > 0 && screen < 118) want = VK_PRESENT_MODE_IMMEDIATE_KHR;
     uint32_t n = 0;
     vkGetPhysicalDeviceSurfacePresentModesKHR(pd, g_surface, &n, NULL);
     VkPresentModeKHR m[16];

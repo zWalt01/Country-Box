@@ -35,7 +35,7 @@ static int save_ok = 1;                         // the last cfg_save_to wrote (o
 // Every name the runtime reads (and the patch sets in generated/), without the prefix. A file key outside this list is
 // logged as unknown. A new variable goes here too, or its ini key logs a harmless "unknown key" line.
 static const char *const known[] = {
-    "AB", "ANISOTROPY", "APP_POOL", "ASPECT", "ASPECT_PATCH", "ASSUME_FOCUS", "ASTC", "ASTC_BC", "ASTC_BENCH_RUNS", "ASTC_BUDGET", "ASTC_DUMP", "ASTC_DUMP_MIB", "ASTC_TIME", "ASYNC_PREEMPT", "AUDIO",
+    "AB", "ALLOW_120", "ANISOTROPY", "APP_POOL", "ASPECT", "ASPECT_PATCH", "ASSUME_FOCUS", "ASTC", "ASTC_BC", "ASTC_BENCH_RUNS", "ASTC_BUDGET", "ASTC_DUMP", "ASTC_DUMP_MIB", "ASTC_TIME", "ASYNC_PREEMPT", "AUDIO",
     "CRUMBS", "SKIP_OPS", "AUDIO_OFF", "AUDIO_PREFILL_MS",
     "BACKGROUND_WINDOW", "BIND_A", "BIND_B", "BIND_DOWN", "BIND_L", "BIND_LCLICK", "BIND_LEFT", "BIND_LSTICK_DOWN", "BIND_LSTICK_LEFT",
     "BIND_LSTICK_RIGHT", "BIND_LSTICK_UP", "BIND_MINUS",
@@ -61,7 +61,7 @@ static const char *const known[] = {
 
 // The mp4.ini section a key cfg_set may write goes to when the file lacks it (mp4.ini.example's sections).
 static const struct { const char *key, *section; } sections[] = {
-    {"FPS_LIMIT", "frame rate"}, {"FPS60", "frame rate"},
+    {"ALLOW_120", "frame rate"}, {"FPS_LIMIT", "frame rate"}, {"FPS60", "frame rate"},
     {"REALTIME", "frame rate"}, {"CLOTH_REALTIME", "frame rate"}, {"HIGHFPS_FIX", "frame rate"},
     {"REFRESH", "frame rate"}, {"FULLSCREEN", "display"}, {"WINDOW_SIZE", "display"}, {"PERF_OVERLAY", "display"}, {"VK_PRESENT", "display"},
     {"GPU_INDEX", "display"}, {"OUTPUT_RES", "display"}, {"RENDER_SCALE", "display"}, {"UPSCALER", "display"},
@@ -103,7 +103,8 @@ static const CfgMeta metas[] = {
     {"ASPECT", "fit", "fit|stretch|native", LIVE}, {"ANISOTROPY", "game", "game|2|4|8|16", RESTART},
     // Game
     {"FPS_LIMIT", "60", "30|60|90|120|144|display", LIVE}, {"FPS60", "1", "0|1", LIVE},
-    {"REFRESH", "60", "60|90|variable", LIVE},   // Country-Box: settings.c video.refresh
+    {"REFRESH", "60", "60|90|120|variable", RESTART},
+    {"ALLOW_120", "0", "0|1", RESTART},   // Country-Box: "Use 120 anyway" (video.allow_120, no row): skips the screen check   // Country-Box: settings.c video.refresh
     {"REALTIME", "1", "0|1", RESTART}, {"CLOTH_REALTIME", "1", "0|1", RESTART},
     {"HIGHFPS_FIX", "1", "0|1", RESTART},
     {"LANG", "", "ja|en-US|fr|de|it|es|zh-CN|ko|nl|pt|ru|zh-TW|en-GB|fr-CA|es-419|zh-Hans|zh-Hant|pt-BR", RESTART},

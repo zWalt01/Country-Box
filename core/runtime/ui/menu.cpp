@@ -479,6 +479,25 @@ static const char *option_name(const SettingOption &o) {
 }
 
 // The rows of one group. A choice lists the options it can take; the others and why go under its description.
+// Video > Frame rate set to 120 on a screen below 120 Hz: the choice is kept, the game stays at 60 (frame_rate.c). The
+// row asks tab_screen for a popup that says so.
+static bool g_modal;   // a confirmation (reset, quit) is open: B and Esc close it, not the menu; L / R stay on the page
+
+static float g_fps_warn_hz;
+
+static void fps_warning_check(void) {
+    static char prev[16];
+    const char *now = cfg_value("MP4_REFRESH");
+    bool changed = *prev && strcmp(prev, now);
+    snprintf(prev, sizeof prev, "%s", now);
+    if (changed && strcmp(now, "120") && cfg_bool("MP4_ALLOW_120")) {   // off 120: the next 120 asks again
+        cfg_set("MP4_ALLOW_120", "0");
+        cfg_save();
+    }
+    double hz = gfx_window_refresh_hz();
+    if (changed && !strcmp(now, "120") && hz > 0 && hz < 118) g_fps_warn_hz = (float)hz;
+}
+
 static void model_rows(const char *group) {
     enum { MAX = 32 };
     const SettingRow *r;
@@ -510,6 +529,7 @@ static void model_rows(const char *group) {
                         !strcmp(r->key, "video.vsync")           ? present_note()
                         : !strcmp(r->key, "controls.pad_layout") ? pad_layout_note()
                                                                  : nullptr);
+        if (!strcmp(r->key, "video.refresh")) fps_warning_check();
     }
 }
 
@@ -517,6 +537,44 @@ static void tab_screen(float scale) {
     opt_begin("##screen", scale);
     model_rows("video");
     opt_end();
+    static float shown_hz;   // the popup stays open over many frames; the request lasts one
+    if (g_fps_warn_hz > 0) {
+        shown_hz = g_fps_warn_hz;
+        ImGui::OpenPopup("##fps_warn");   // at the level BeginPopupModal looks it up
+    }
+
+    // the warning, over the menu; OK has the cursor
+    g_modal = false;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal("##fps_warn", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize)) {
+        g_modal = true;
+        char text[256];
+        snprintf(text, sizeof text, menu_text(UI_MENU_FPS_WARN), shown_hz);
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        const char *keep = menu_text(UI_MENU_FPS_KEEP), *anyway = menu_text(UI_MENU_FPS_ANYWAY);
+        float bw = fmaxf(ImGui::CalcTextSize(keep).x, ImGui::CalcTextSize(anyway).x) + ImGui::GetStyle().FramePadding.x * 4;
+        bool close = false;
+        // Keep 60 (the default, also B and Esc) puts the setting back on 60; the other lifts the check
+        if (ImGui::Button(keep, ImVec2(bw, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
+            cfg_set("MP4_REFRESH", "60");
+            cfg_save();
+            close = true;
+        }
+        if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
+        ImGui::SameLine();
+        if (ImGui::Button(anyway, ImVec2(bw, 0))) {
+            cfg_set("MP4_ALLOW_120", "1");
+            cfg_save();
+            close = true;
+        }
+        if (close) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    g_fps_warn_hz = 0;
 }
 
 static void tab_sound(float scale) {
@@ -556,7 +614,6 @@ static void tab_menu(float scale) {
 }
 
 // ---- Advanced: the testing and troubleshooting keys, the bug report helpers and the reset of every setting
-static bool g_modal;   // a confirmation (reset, quit) is open: B and Esc close it, not the menu; L / R stay on the page
 
 // A thread count with no fixed default: Automatic (unset), then the common counts.
 static void row_threads(const char *key, UiTextId label, UiTextId desc) {

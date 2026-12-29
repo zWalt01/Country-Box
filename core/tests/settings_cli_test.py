@@ -21,9 +21,11 @@ def check(ok, what):
     fails += not ok
 
 
-def run(exe, ini, *args, machine='pc'):
+def run(exe, ini, *args, machine='pc', exefs=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith('MP4_')}
     env.update(CB_SETTINGS_FILE=ini, CB_MACHINE=machine)
+    if exefs:
+        env['MP4_EXEFS'] = exefs   # a main.npdm that names the game
     p = subprocess.run([exe, *args], env=env, capture_output=True, text=True, timeout=60)
     try:
         out = json.loads(p.stdout)
@@ -63,8 +65,8 @@ def main():
         check(key in r, f'{key} is in the model')
     check(r['sound.volume']['value'] == '70', 'the file\'s value is the row\'s value (volume 70)')
     ref = {o['value']: o for o in r['video.refresh']['options']}
-    check(ref['60']['unavailable'] is None and ref['90']['unavailable'] and ref['variable']['unavailable'],
-          'refresh: 60 available, 90 and variable unavailable with a reason')
+    check(ref['60']['unavailable'] is None and ref['120']['unavailable'] is None and ref['90']['unavailable']
+          and ref['variable']['unavailable'], 'refresh: 60 and 120 available, 90 and variable unavailable with a reason')
     check(r['video.display_mode']['default'] == 'windowed' and r['video.window_size']['default'] == '1920x1080',
           'PC defaults: windowed, 1920x1080')
 
@@ -86,6 +88,15 @@ def main():
         code, out, _ = run(exe, ini, '--settings-set', *pairs)
         check(code == 2 and out and not out['ok'] and out['errors'], f'{what} is refused')
         check(open(ini).read() == before, f'{what}: nothing written')
+
+    code, out, _ = run(exe, ini, '--settings-set', 'video.refresh=120')
+    check(code == 0 and out['restart'] and 'refresh = 120' in open(ini).read(), 'refresh 120 is stored, next start')
+    code, out, _ = run(exe, ini, '--settings-set', 'video.allow_120=1')
+    check(code == 0 and 'allow_120 = 1' in open(ini).read(), 'Use 120 anyway is stored as allow_120')
+    code, out, _ = run(exe, ini, '--settings-set', 'video.refresh=60', 'video.allow_120=0')
+    check(code == 0 and 'allow_120 = 0' in open(ini).read() and 'refresh = 60' in open(ini).read(), 'Keep 60 clears it')
+    code, out, _ = run(exe, ini, '--settings-set', 'video.allow_120=yes')
+    check(code == 2, 'allow_120 takes only 0 or 1')
 
     code, out, _ = run(exe, ini, '--settings-set', 'video.sharpness=default')
     check(code == 0 and 'sharpness' not in open(ini).read(), '"default" removes the key')

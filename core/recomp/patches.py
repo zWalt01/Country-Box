@@ -61,8 +61,20 @@ class Table:
         out = {}
         for off, (k, repl, _) in self.sites.get(name, {}).items():
             a = base + off
-            out[a] = (k, [adrp(a, self.page, w[1]) if isinstance(w, tuple) else w for w in repl])
+            out[a] = (k, [adrp(a, self.page, w[1]) if isinstance(w, tuple) and w[0] == 'page' else w
+                           for w in repl])
         return out
+
+
+def patch_page(mods):
+    """The first 4 KiB page after main's image (Country-Box: also for the tables built in code, patches_dkcr.py)."""
+    bases = {n: (b, s) for n, b, s in mods}
+    base, size = bases['main'][0], bases['main'][1]
+    page = (base + size + PAGE - 1) & ~(PAGE - 1)
+    nxt = min((b for _, b, _ in mods if b > base), default=None)
+    if nxt is not None and page + PAGE > nxt:
+        raise PatchError(f'no room for the patch page after main ({page:#x})')
+    return page
 
 
 def load(path, mods):
@@ -106,11 +118,7 @@ def load(path, mods):
                 mod[b] = head
         else:
             raise PatchError(f'{where}: cannot parse {raw!r}')
-    base, size = bases['main'][0], bases['main'][1]
-    page = (base + size + PAGE - 1) & ~(PAGE - 1)
-    nxt = min((b for _, b, _ in mods if b > base), default=None)
-    if nxt is not None and page + PAGE > nxt:
-        raise PatchError(f'no room for the patch page after main ({page:#x})')
+    page = patch_page(mods)
     return Table(sets, sites, page, spins)
 
 

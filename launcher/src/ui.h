@@ -22,7 +22,7 @@ struct UiFonts {
 class Ui {
 public:
     enum class Tab { Games, Settings, About };
-    enum class Flow { None, Browse, Checking, Result, Prepare, Import, UpdateAsk, Updating, UpdateResult, Moving, Choose, QuitAsk };
+    enum class Flow { None, Browse, Checking, Result, Prepare, Import, UpdateAsk, Updating, UpdateResult, Moving, Choose, QuitAsk, Fps120Ask };
 
     ~Ui();
     explicit Ui(Library &lib) : lib_(lib) {}
@@ -106,6 +106,9 @@ private:
     void draw_moving(ImVec2 mn, ImVec2 mx);
     void draw_choose(ImVec2 mn, ImVec2 mx);
     void draw_quit_ask(ImVec2 mn, ImVec2 mx);
+    void draw_fps_ask(ImVec2 mn, ImVec2 mx);   // Frame rate 120 on a screen below 120 Hz: keep 60 or use 120 anyway
+    float fps_ask_hz_ = 0;
+    void keep_60_fps();
     void draw_footer(ImVec2 mn, ImVec2 mx);
     void draw_toast(ImVec2 mn, ImVec2 mx);
     void draw_running(ImVec2 mn, ImVec2 mx);

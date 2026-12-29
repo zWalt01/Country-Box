@@ -95,8 +95,9 @@ def main():
     h = hashlib.sha256()
     for p in sorted((out / 'core' / 'recomp').rglob('*.py')):
         h.update(p.name.encode()); h.update(p.read_bytes())
-    timing_table = out / 'core' / 'recomp' / 'patches-dkctf-v0.txt'
-    h.update(timing_table.name.encode()); h.update(timing_table.read_bytes())
+    for timing_table in (out / 'core' / 'recomp' / 'patches-dkctf-v0.txt',
+                         out / 'core' / 'recomp' / 'patches-dkctf-v131072.txt'):
+        h.update(timing_table.name.encode()); h.update(timing_table.read_bytes())
     for name in TOOLS[:-1]:
         h.update(name.encode()); h.update((out / 'core' / 'tools' / name).read_bytes())
     (out / 'lifter.id').write_text(h.hexdigest() + '\n')

@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "host.h"
+#include "step_pair.h"
 #include "platform/platform.h"
 #include "layout.h"
 
@@ -533,14 +534,18 @@ void ldr_load(const char *exefs_dir) {
     for (int i = 0; i < nmods; i++) {
         Mod *m = &mods[i];
         if (!strcmp(m->pub.name, "main") && rt_patch_enabled(rt_patch_set("dkctf120"))) {
-            const uint32_t off = 0x15602fc;
-            if (off < m->seg_off[1] || (uint64_t)off + 8 > (uint64_t)m->seg_off[1] + m->seg_size[1])
-                rt_fatal("dkctf120: frame-step pair outside rodata");
-            float *steps = (float *)(uintptr_t)(m->pub.base + off);
-            if (steps[0] != 1.0f / 60 || steps[1] != -1.0f / 60)
-                rt_fatal("dkctf120: unexpected frame-step pair");
-            steps[0] = 1.0f / 120;
-            steps[1] = -1.0f / 120;
+            int found;
+            uint32_t off = step_pair_find((const uint8_t *)(uintptr_t)(m->pub.base + m->seg_off[1]), m->seg_off[1],
+                                          m->seg_size[1], &found);
+            if (off) {
+                float *steps = (float *)(uintptr_t)(m->pub.base + off);
+                steps[0] = 1.0f / 120;
+                steps[1] = -1.0f / 120;
+                rt_log("dkctf120: frame-step pair at main+%#x", off);
+            } else {   // the two code sites alone would mix both steps: stay at 60
+                rt_patch_disable(rt_patch_set("dkctf120"));
+                rt_log("dkctf120: %s frame-step pair in rodata; staying at 60 fps", found ? "more than one" : "no");
+            }
         }
         seal(m);
     }

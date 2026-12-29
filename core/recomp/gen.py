@@ -46,10 +46,11 @@ import flags  # noqa: E402
 import hostmem  # noqa: E402
 import jumptables  # noqa: E402
 import patches  # noqa: E402
+import patches_dkcr  # noqa: E402
 import regs  # noqa: E402
 from check_content import GENERATED_MARKER  # noqa: E402
 from layout import layout, write as write_layout  # noqa: E402
-from lifter import hx  # noqa: E402
+from lifter import Insn, hx  # noqa: E402
 from module import Module  # noqa: E402
 
 TERMINATORS = ('b', 'br', 'ret', 'trap')
@@ -284,7 +285,8 @@ class Emitter:
 
     def replacements(self, a):
         """Lifted replacement words of the patched site a."""
-        return [self.mod.lifter.lift(w, a) for w in self.patched[a][1]]
+        # Country-Box: a ('c', statements) replacement is C as it stands (patches_dkcr.py)
+        return [Insn('op', w[1]) if isinstance(w, tuple) else self.mod.lifter.lift(w, a) for w in self.patched[a][1]]
 
     @staticmethod
     def flow(insns, entry, end, tables):
@@ -690,11 +692,21 @@ def main():
     write_layout(mods, args.out)
     patch_file = args.patches
     if patch_file is None and (args.exefs / 'main').is_file():
-        # Only this retail Tropical Freeze main has the four fixed-step sites.
+        # Only these retail Tropical Freeze mains have the fixed-step sites: 1.0.0 (v0) and 1.0.2 (v131072).
         main_hash = hashlib.sha256((args.exefs / 'main').read_bytes()).hexdigest()
-        if main_hash == 'f037cac91cf72439ca02e4881c50f06be30dd989c149dcd6728bbd32bd4948bf':
-            patch_file = Path(__file__).with_name('patches-dkctf-v0.txt')
-    table = patches.load(patch_file, mods) if patch_file else patches.Table()
+        timing_tables = {
+            'f037cac91cf72439ca02e4881c50f06be30dd989c149dcd6728bbd32bd4948bf': 'patches-dkctf-v0.txt',
+            '018d157673bfd932813555a5991e4257b57f52f89039a0b6685356767e62cd21': 'patches-dkctf-v131072.txt',
+        }
+        if main_hash in timing_tables:
+            patch_file = Path(__file__).with_name(timing_tables[main_hash])
+    table = patches.load(patch_file, mods) if patch_file else None
+    # Country-Box: Returns HD's 120 fps sites, built from the game's own words (patches_dkcr.py)
+    if table is None and (args.exefs / 'main').is_file() and patches_dkcr.build_of(args.exefs / 'main'):
+        main_mod = Module('main', args.exefs / 'main', next(b for n, b, _ in mods if n == 'main'), 'c')
+        table = patches_dkcr.table(args.exefs / 'main', mods, lambda off: main_mod.word(main_mod.base + off))
+        del main_mod
+    table = table or patches.Table()
     write_if_changed(args.out / 'patches.h', patches.header_text(table, GENERATED_MARKER))
     want = args.modules.split(',')
     unknown = set(want) - {n for n, _, _ in mods}

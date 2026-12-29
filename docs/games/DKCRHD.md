@@ -68,6 +68,14 @@ Sources: the Unity asset tools over the global data file, and a disassembly-base
 
 Implication for the Steam Deck: if `dt` is the real elapsed time, a dropped frame only makes the game look choppy and does not slow it down; the fixed cost is the 30 Hz step. If it were constant (1/60), each dropped frame would slow the game, and the 16.6 ms budget would become mandatory instead of desirable. This is the first runtime measurement to take.
 
+## Experimental 120 fps (1.0.0 and 1.1.0)
+
+**Video > Frame rate > 120 (experimental)**, then Prepare has to have run with this version. A 120 Hz display clock
+alone runs the game at double speed (tried), because it moves its world a fixed step a frame. `recomp/patches_dkcr.py`
+halves those steps and keeps the frame-counted mechanics (force fields, fast platforms, looping timers, animation part
+starts) at their 60 Hz pace, and corrects the player physics so jump and barrel arcs match 60 Hz. Ported from [Unbarreled](https://github.com/williamlavant7-dev/Unbarreled) (MIT).
+**Not yet tested in Country-Box.**
+
 ## Still to measure
 
 - Horizon services it requests (from the `main.npdm` metadata and an IPC log).

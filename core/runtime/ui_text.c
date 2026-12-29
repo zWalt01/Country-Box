@@ -33,6 +33,9 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_CONTROLS] = "Controls", [UI_MENU_TAB_MENU] = "Menu", [UI_MENU_TAB_ADVANCED] = "Advanced",
     [UI_MENU_CONTINUE] = "Continue", [UI_MENU_QUIT] = "Quit",
     [UI_MENU_GO_BACK] = "Go Back",
+    [UI_MENU_FPS_WARN] = "Your screen runs at %.0f Hz, so the game stays at 60 fps. Using 120 anyway turns V-Sync off (you may "
+                         "see tearing), and the game slows down if your PC cannot hold 120.",
+    [UI_MENU_FPS_KEEP] = "Keep 60", [UI_MENU_FPS_ANYWAY] = "Use 120 anyway",
     [UI_MENU_CONTINUE_DESC] = "Closes this menu and returns to the game.",
     [UI_MENU_QUIT_DESC] = "Closes the game. Unsaved progress and save states are lost.",
     [UI_MENU_QUIT_CONFIRM] = "Are you sure you want to QUIT?",
@@ -284,7 +287,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_SET_VSYNC_MAILBOX] = "On (low latency)", [UI_SET_VSYNC_FIFO] = "On", [UI_SET_VSYNC_OFF] = "Off",
     [UI_SET_REFRESH] = "Frame rate",
     [UI_SET_REFRESH_DESC] = "How many frames per second the game runs at.",
-    [UI_SET_REFRESH_60] = "60 Hz", [UI_SET_REFRESH_90] = "90 Hz", [UI_SET_REFRESH_VARIABLE] = "Variable (the display's)",
+    [UI_SET_REFRESH_60] = "60 Hz", [UI_SET_REFRESH_120] = "120 (experimental)", [UI_SET_REFRESH_90] = "90 Hz", [UI_SET_REFRESH_VARIABLE] = "Variable (the display's)",
     [UI_SET_NA_EXCLUSIVE] = "Wayland and gamescope give a game no exclusive mode; borderless fullscreen is as fast there.",
     [UI_SET_NA_FIXED_STEP] = "The game advances a fixed 1/60 s per frame: at any rate but 60 it runs too fast or too "
                              "slow (measured: 1.5 times too fast at 90 Hz). Needs a real-time step patch first.",
@@ -301,6 +304,9 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_CONTROLS] = "Управление", [UI_MENU_TAB_MENU] = "Меню", [UI_MENU_TAB_ADVANCED] = "Дополнительно",
     [UI_MENU_CONTINUE] = "Продолжить", [UI_MENU_QUIT] = "Выход",
     [UI_MENU_GO_BACK] = "Назад",
+    [UI_MENU_FPS_WARN] = "Ваш экран работает на %.0f Гц, поэтому игра останется на 60 кадрах/с. Если всё равно выбрать 120, "
+                         "V-Sync выключится (возможны разрывы), а при менее чем 120 кадрах/с игра замедлится.",
+    [UI_MENU_FPS_KEEP] = "Оставить 60", [UI_MENU_FPS_ANYWAY] = "Всё равно 120",
     [UI_MENU_CONTINUE_DESC] = "Закрывает это меню и возвращает в игру.",
     [UI_MENU_QUIT_DESC] = "Закрывает игру. Несохранённый прогресс и быстрые сохранения будут потеряны.",
     [UI_MENU_QUIT_CONFIRM] = "Выйти из игры?",
@@ -559,7 +565,7 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_SET_VSYNC_MAILBOX] = "Вкл. (низкая задержка)", [UI_SET_VSYNC_FIFO] = "Вкл.", [UI_SET_VSYNC_OFF] = "Выкл.",
     [UI_SET_REFRESH] = "Частота кадров",
     [UI_SET_REFRESH_DESC] = "Сколько кадров в секунду идёт игра.",
-    [UI_SET_REFRESH_60] = "60 Гц", [UI_SET_REFRESH_90] = "90 Гц", [UI_SET_REFRESH_VARIABLE] = "Переменная (как у экрана)",
+    [UI_SET_REFRESH_60] = "60 Гц", [UI_SET_REFRESH_120] = "120 (эксперимент)", [UI_SET_REFRESH_90] = "90 Гц", [UI_SET_REFRESH_VARIABLE] = "Переменная (как у экрана)",
     [UI_SET_NA_EXCLUSIVE] = "Wayland и gamescope не дают игре эксклюзивного режима; без рамки там так же быстро.",
     [UI_SET_NA_FIXED_STEP] = "Игра продвигается на фиксированные 1/60 с за кадр: на любой частоте, кроме 60, она идёт "
                              "слишком быстро или медленно (измерено: в 1,5 раза быстрее на 90 Гц). Сначала нужен патч шага по реальному времени.",

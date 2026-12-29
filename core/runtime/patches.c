@@ -50,6 +50,8 @@ void rt_patches_init(void) {
         const char *e = cfg_get(sets[i].env);
         // a set with a row in the settings table takes its default from there; the generated default serves the rest
         rt_patch_on[i] = (uint8_t)(cfg_meta(sets[i].env) ? cfg_bool(sets[i].env) : e && *e ? strcmp(e, "0") != 0 : sets[i].on);
+        // Country-Box: Video > Frame rate = 120 turns the 120 fps sites on; CB_DKCTF_120, when set, still wins
+        if ((!strcmp(sets[i].name, "dkctf120") || !strcmp(sets[i].name, "dkcr120")) && !(e && *e)) rt_patch_on[i] = (uint8_t)(!strcmp(cfg_value("MP4_REFRESH"), "120") && frame_120_allowed());
         n += (size_t)snprintf(list + n, sizeof list - n, "%s%s %s", i ? ", " : "", sets[i].name,
                               rt_patch_on[i] ? "on" : "off");
         if (n >= sizeof list) n = sizeof list - 1;
