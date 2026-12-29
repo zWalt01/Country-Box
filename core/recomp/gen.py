@@ -660,6 +660,12 @@ def pick_jobs(requested):
     cpus = os.cpu_count() or 4
     free = hostmem.available_ram()
     if free is None:
+        try:   # Linux: hostmem only covers Windows
+            with open('/proc/meminfo') as f:
+                free = next(int(l.split()[1]) * 1024 for l in f if l.startswith('MemAvailable:'))
+        except (OSError, StopIteration):
+            pass
+    if free is None:
         return cpus, f'{cpus} CPUs, free memory unknown'
     by_mem = max(1, int(free * MEM_SHARE) // WORKER_MEM)
     return min(cpus, by_mem), f'{cpus} CPUs, {free / 2**30:.1f} GiB free memory allows {by_mem}'
