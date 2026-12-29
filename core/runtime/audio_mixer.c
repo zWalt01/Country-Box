@@ -7,8 +7,8 @@
 //
 // Per 5 ms frame the render thread (audren.c, renderer lock held) decodes every started voice (PCM8/16/24/32, float,
 // DSP-ADPCM) along the sample path the voice clock consumes, resamples it linearly, runs the voice biquads, scales it
-// into its destination mix, folds the submixes, runs the mix effects and writes the device sink's stereo mix into a
-// single-producer single-consumer ring. The SDL audio thread drains that ring without taking any lock: an empty ring
+// into its destination mix, folds the submixes, runs the mix effects and writes the device sink's mix (stereo or 5.1,
+// audio_host_channels) into a single-producer single-consumer ring. The SDL audio thread drains that ring without taking any lock: an empty ring
 // plays silence and never blocks the render thread or the guest. MP4_AUDIO=none (or MP4_AUDIO_OFF) mixes without a
 // device; MP4_AUDIO_PREFILL_MS (0..500, default 20) is the queued audio the output waits for after start or underrun.
 // The device's clock paces the render thread, as the audio hardware paces the Switch's DSP (audio_mixer_queue_error):
@@ -35,10 +35,12 @@
 #include "audren.h"
 #include "host.h"
 #include "ipc.h"
+#include "ipc_services.h"
 #include "platform/platform.h"
 
 #define MAX_FRAME 1024
-#define RING_FRAMES 16384            // stereo frames, about 340 ms at 48 kHz
+#define RING_FRAMES 16384            // output frames (2 or 6 channels each), about 340 ms at 48 kHz
+#define OUT_MAX 6                    // most channels the output has: 5.1, FL FR C LFE RL RR (the game's and SDL's order)
 #define QUEUE_SLACK_MS 40            // queued audio above the target plus the device's request that ring_pull skips
 #define STALL_MS 50                  // the device took nothing this long (at least 4 periods): the timer paces
 #define SPLITTER_UNUSED 0xffffffffu
@@ -57,7 +59,8 @@ typedef struct Mixer {
     int *offset;                                   // first mix buffer of each mix id
     SplitInfo *split; int nsplit; SplitDest *dest; int ndest;
     SDL_AudioStream *stream; int device_ok, rate;
-    float ring[RING_FRAMES * 2];
+    int ch;                                        // the output's channels, 2 or 6 (audio_host_channels)
+    float ring[RING_FRAMES * OUT_MAX];
     _Atomic uint64_t wr, rd, underruns, overruns, missing_frames, callback_frames, callback_nonzero, skipped_frames;
     _Atomic int playing; int ready;                // ready: the callback's own state
     int target, period;                            // output target and device period, frames (output_open)
@@ -67,7 +70,7 @@ typedef struct Mixer {
     EffectState *effect; int *effect_order; unsigned effect_reported;
     uint64_t *sink_address; uint32_t *sink_size, *sink_offset, *sink_old, *sink_written;
     unsigned reported;                             // one-time reports
-    float voice_scratch[6][MAX_FRAME], filter_scratch[MAX_FRAME], output_scratch[MAX_FRAME * 2];
+    float voice_scratch[6][MAX_FRAME], filter_scratch[MAX_FRAME], output_scratch[MAX_FRAME * OUT_MAX];
     double level_sum, level_peak; uint64_t level_count, level_frames; int first_sound_logged;
     int prefill;                                   // render blocks
     // Health summary (audio_mixer_render, every 60 s): Aux renders, those where the game's DSP code had not yet read
@@ -97,6 +100,35 @@ static void report_once(Mixer *m, unsigned bit, const char *msg, int value) {
     rt_log("audio: %s (%d)", msg, value);
 }
 
+// Country-Box: the speakers the output gets, and the game is told the PC has: 2 or 6. MP4_AUDIO_CHANNELS (Settings >
+// Sound > Speakers): 2, 6, or auto (also anything else), which is 6 when the default output has 6 or more channels (a
+// 5.1 or 7.1 set, an AV receiver). Without a device (MP4_AUDIO=none) or when SDL cannot say, 2. Decided on first use
+// and kept until the game exits: the game asks once, at start. A later change of output device is converted by SDL.
+int audio_host_channels(void) {
+    static PlatMutex lock = PLAT_MUTEX_INIT;
+    static int decided;
+    plat_mutex_lock(&lock);
+    if (!decided) {
+        const char *want = cfg_get("MP4_AUDIO_CHANNELS"), *mode = cfg_get("MP4_AUDIO");
+        int device = 0;   // the default output's channels, when asked
+        decided = 2;
+        if ((mode && !strcmp(mode, "none")) || cfg_get("MP4_AUDIO_OFF")) {
+        } else if (want && !strcmp(want, "6")) {
+            decided = 6;
+        } else if (!(want && !strcmp(want, "2")) && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            SDL_AudioSpec spec;
+            if (SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL)) device = spec.channels;
+            if (device >= 6) decided = 6;
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);   // balances the init above; the outputs take their own
+        }
+        rt_log("audio: %s output (speakers: %s, default device channels: %d; 0 = not asked or unknown)",
+               decided == 6 ? "5.1" : "stereo", want && *want ? want : "auto", device);
+    }
+    int n = decided;
+    plat_mutex_unlock(&lock);
+    return n;
+}
+
 // ---- output: SDL3 audio stream fed from the ring
 // How much audio the output waits for before it starts, and again after an underrun: MP4_AUDIO_PREFILL_MS rounded up
 // to whole 5 ms render blocks. Returns -1 for a value outside 0..500 ms.
@@ -108,7 +140,7 @@ static int prefill_blocks_for(const char *e) {
     return (int)ceil(ms / 5.0);
 }
 
-// Fills `frames` stereo frames from the ring (zeros for what is missing). Lock-free; runs on SDL's audio thread.
+// Fills `frames` output frames from the ring (zeros for what is missing). Lock-free; runs on SDL's audio thread.
 static void ring_pull(Mixer *m, float *out, uint32_t frames) {
     atomic_fetch_add(&m->callback_frames, frames);
     unsigned epoch = atomic_load_explicit(&m->stop_epoch, memory_order_acquire);
@@ -124,7 +156,7 @@ static void ring_pull(Mixer *m, float *out, uint32_t frames) {
         m->ready = 0;
     }
     if (!atomic_load_explicit(&m->playing, memory_order_acquire)) {
-        memset(out, 0, (size_t)frames * 2 * sizeof(float));
+        memset(out, 0, (size_t)frames * m->ch * sizeof(float));
         m->ready = 0;
         atomic_store_explicit(&m->rd, wr, memory_order_release);
         return;
@@ -134,7 +166,7 @@ static void ring_pull(Mixer *m, float *out, uint32_t frames) {
     if (prefill > RING_FRAMES) prefill = RING_FRAMES;
     if (!m->ready) {
         if (have < prefill) {
-            memset(out, 0, (size_t)frames * 2 * sizeof(float));
+            memset(out, 0, (size_t)frames * m->ch * sizeof(float));
             return;
         }
         m->ready = 1;
@@ -148,15 +180,16 @@ static void ring_pull(Mixer *m, float *out, uint32_t frames) {
     }
     uint32_t n = frames < have ? frames : (uint32_t)have;
     uint64_t nonzero = 0;
+    const int ch = m->ch;
     for (uint32_t i = 0; i < n; i++) {
         uint64_t k = (rd + i) % RING_FRAMES;
-        out[2 * i] = m->ring[2 * k];
-        out[2 * i + 1] = m->ring[2 * k + 1];
-        if (out[2 * i] != 0 || out[2 * i + 1] != 0) nonzero++;
+        int sound = 0;
+        for (int c = 0; c < ch; c++) sound |= (out[ch * i + c] = m->ring[ch * k + c]) != 0;
+        nonzero += sound;
     }
     atomic_fetch_add(&m->callback_nonzero, nonzero);
     if (n < frames) {
-        memset(out + 2 * n, 0, (size_t)(frames - n) * 2 * sizeof(float));
+        memset(out + (size_t)ch * n, 0, (size_t)(frames - n) * ch * sizeof(float));
         atomic_fetch_add(&m->underruns, 1);
         atomic_fetch_add(&m->missing_frames, frames - n);
         m->ready = 0;
@@ -167,15 +200,16 @@ static void ring_pull(Mixer *m, float *out, uint32_t frames) {
 static void SDLCALL sdl_pull(void *user, SDL_AudioStream *stream, int additional, int total) {
     (void)total;
     Mixer *m = user;
-    float tmp[2 * 1024];
+    float tmp[OUT_MAX * 1024];
+    const int bytes = m->ch * (int)sizeof(float);   // one frame
     atomic_store_explicit(&m->pulled_ns, kern_now_ns(), memory_order_release);
     while (additional > 0) {
-        uint32_t frames = (uint32_t)additional / (2 * sizeof(float));
+        uint32_t frames = (uint32_t)additional / (uint32_t)bytes;
         if (!frames) break;
         if (frames > 1024) frames = 1024;
         ring_pull(m, tmp, frames);
-        if (!SDL_PutAudioStreamData(stream, tmp, (int)(frames * 2 * sizeof(float)))) break;
-        additional -= (int)(frames * 2 * sizeof(float));
+        if (!SDL_PutAudioStreamData(stream, tmp, (int)frames * bytes)) break;
+        additional -= (int)frames * bytes;
     }
 }
 
@@ -189,7 +223,7 @@ static void output_open(Mixer *m, int rate) {
         rt_log("audio: SDL audio init failed (%s): mixing without sound", SDL_GetError());
         return;
     }
-    SDL_AudioSpec spec = {SDL_AUDIO_F32, 2, rate};
+    SDL_AudioSpec spec = {SDL_AUDIO_F32, m->ch, rate};
     m->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sdl_pull, m);
     if (!m->stream) {
         rt_log("audio: no output device (%s): mixing without sound", SDL_GetError());
@@ -211,8 +245,9 @@ static void output_open(Mixer *m, int rate) {
     uint64_t period_ns = (uint64_t)period * 1000000000ull / (uint64_t)rate;
     m->stall_ns = 4 * period_ns > STALL_MS * 1000000ull ? 4 * period_ns : STALL_MS * 1000000ull;
     const char *name = SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(m->stream));
-    rt_log("audio: SDL device '%s' opened, %d Hz stereo float, prefill %d ms, device period %d frames; the device paces "
-           "rendering at %.1f ms queued", name ? name : "?", rate, m->prefill * 5, period, m->target * 1000.0 / rate);
+    rt_log("audio: SDL device '%s' opened, %d Hz %s float, prefill %d ms, device period %d frames; the device paces "
+           "rendering at %.1f ms queued", name ? name : "?", rate, m->ch == 6 ? "5.1" : "stereo", m->prefill * 5, period,
+           m->target * 1000.0 / rate);
 }
 
 // The queued output above the target as a fraction of the target (negative below it, at most 1 either way), for the
@@ -236,10 +271,10 @@ static void output_push(Mixer *m, const float *lr, int frames) {
         atomic_fetch_add(&m->overruns, 1);
         return;
     }
+    const int ch = m->ch;
     for (int i = 0; i < frames; i++) {
         uint64_t k = (wr + (uint64_t)i) % RING_FRAMES;
-        m->ring[2 * k] = lr[2 * i];
-        m->ring[2 * k + 1] = lr[2 * i + 1];
+        for (int c = 0; c < ch; c++) m->ring[ch * k + c] = lr[ch * i + c];
     }
     atomic_store_explicit(&m->wr, wr + (uint64_t)frames, memory_order_release);
     if (!m->device_ok) atomic_store(&m->rd, wr + (uint64_t)frames);   // no device: the ring only keeps the latest frames
@@ -321,13 +356,13 @@ static void routing_note(AudioRenderer *r) {
 static void level_note(AudioRenderer *r, Mixer *m, const float *lr, int frames) {
     if (!(rt_trace & RT_TRACE_AUDIO)) return;
     int sound = 0;
-    for (int k = 0; k < 2 * frames; k++) {
+    for (int k = 0; k < m->ch * frames; k++) {
         double x = lr[k];
         m->level_sum += x * x;
         if (fabs(x) > m->level_peak) m->level_peak = fabs(x);
         if (x != 0) sound = 1;
     }
-    m->level_count += 2 * (uint64_t)frames;
+    m->level_count += (uint64_t)m->ch * (uint64_t)frames;
     m->level_frames += (uint64_t)frames;
     if (sound && !m->first_sound_logged) {
         m->first_sound_logged = 1;
@@ -382,6 +417,7 @@ void audio_mixer_open(AudioRenderer *r) {
     }
     r->mixer = m;
     atomic_store(&m->playing, r->state == 0);
+    m->ch = audio_host_channels();
     output_open(m, r->param.sample_rate);
 }
 
@@ -944,12 +980,21 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
         else if (r->sinks[i].type == SINK_CIRCULAR){mix_circular_sink(r,i);circular=1;}
     } else {m->sink_address[i]=0;m->sink_size[i]=m->sink_offset[i]=m->sink_old[i]=m->sink_written[i]=0;}
     float *lr=m->output_scratch;
-    memset(lr, 0, sizeof(float) * 2 * (size_t)frames);
+    memset(lr, 0, sizeof(float) * (size_t)m->ch * (size_t)frames);
     if (sink && sink->input_count >= 1 && sink->input_count <= 6) {
         const float gain = host_volume() * atomic_load(&device_volume) * (r->mixes[0].in_use ? r->mixes[0].volume : 1.0f);
         const float *ch[6] = {0};
         for (uint32_t c = 0; c < sink->input_count; c++) if (sink->inputs[c] >= 0 && sink->inputs[c] < m->nbuf) ch[c] = mixbuf(m, sink->inputs[c]);
-        for (int k = 0; k < frames; k++) {
+        if (m->ch == 6) {
+            // 5.1 out: a sink of six buffers as it is; a stereo one on the front pair; a mono one on the centre.
+            // input c goes to speaker first + c.
+            const int first = sink->input_count == 1 ? 2 : 0;
+            for (int k = 0; k < frames; k++)
+                for (uint32_t c = 0; c < sink->input_count; c++) {
+                    float x = (ch[c] ? ch[c][k] : 0) * gain;
+                    lr[6 * k + first + (int)c] = x > 1 ? 1 : x < -1 ? -1 : x;
+                }
+        } else for (int k = 0; k < frames; k++) {
             float l, rr;
             if (sink->input_count >= 6) {   /* FL FR C LFE RL RR -> stereo */
                 float ff = sink->downmix_enabled ? sink->downmix[0] : 1.0f, cf = sink->downmix_enabled ? sink->downmix[1] : 0.7071f, sf = sink->downmix_enabled ? sink->downmix[2] : 0.7071f;
@@ -966,7 +1011,7 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
     output_push(m, lr, frames);
 }
 
-// ---- IAudioDevice: one stereo output device
+// ---- IAudioDevice: one output device, stereo or 5.1
 static const char device_name[] = "AudioTvOutput";
 
 static void put_name(const IpcBuffer *b, IpcResponse *rs, int pointer) {
@@ -1005,7 +1050,7 @@ void audio_device_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) 
         put_name(&b, rs, pointer);
         return;
     }
-    case 5: { int32_t n = 2; IPC_OUT(rs, n); return; }   // GetActiveChannelCount
+    case 5: { int32_t n = audio_host_channels(); IPC_OUT(rs, n); return; }   // GetActiveChannelCount
     case 4: case 11: case 12: {   // QueryAudioDeviceSystemEvent, ...InputEvent, ...OutputEvent
         uint32_t ev = __atomic_load_n(&change_event, __ATOMIC_ACQUIRE);
         if (!ev) {

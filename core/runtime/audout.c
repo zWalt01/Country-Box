@@ -6,6 +6,8 @@
 // the client's pointer to it is the tag) played in order as 16-bit PCM. Each open audio out has an SDL audio stream on
 // the default device (SDL mixes it with the renderer's) and a thread that keeps about AHEAD_MS of samples queued in
 // the stream and releases a buffer once SDL has consumed all of it, signalling the buffer event as the console does.
+// With 5.1 speakers (audio_host_channels) a stereo audio out gets a six-channel stream and is spread over them; the
+// game still sees the stereo audio out it opened.
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,12 +28,13 @@ typedef struct { uint64_t next, data, capacity, size, offset; } AudioOutBuffer; 
 typedef struct {
     uint64_t tag;              // client's AudioOutBuffer address
     uint64_t data, size;       // samples to play
-    uint64_t end;              // stream byte position after its samples (pushed: end != 0)
+    uint64_t end;              // SDL stream byte position after its samples (pushed: end != 0)
 } Queued;
 
 typedef struct {
     PlatMutex lock;
     uint32_t rate, channels;
+    uint32_t out_channels;     // of the SDL stream: the game's, or 6 when its stereo is spread over 5.1
     int started;
     float volume;
     Queued q[NBUF];            // played in order
@@ -66,31 +69,49 @@ static void note_c(const IpcRequest *rq, IpcResponse *rs, unsigned i) {
         rs->xout[rs->nxout++] = (IpcBuffer){rq->c[i].addr, rq->c[i].size, i};
 }
 
+// Applies the volume and, for a stereo audio out on 5.1 speakers, spreads it (FL FR C LFE RL RR): the fronts as they
+// are, the centre and rears derived from them at -3 dB, nothing to the LFE. Returns 0 if SDL refused the samples.
+static int put_converted(AudioOut *o, const int16_t *src, uint64_t frames) {
+    int16_t tmp[6 * 1024];
+    const uint32_t in = o->channels, out = o->out_channels;
+    const float v = o->volume;
+    while (frames) {
+        uint64_t n = frames < 1024 ? frames : 1024;
+        for (uint64_t f = 0; f < n; f++) {
+            float s[6];
+            for (uint32_t c = 0; c < in; c++) s[c] = (float)src[f * in + c] * v;
+            if (out != in) {   // 2 -> 6
+                float l = s[0], r = s[1];
+                s[2] = (l + r) * 0.35355f, s[3] = 0, s[4] = l * 0.70711f, s[5] = r * 0.70711f;
+            }
+            for (uint32_t c = 0; c < out; c++)
+                tmp[f * out + c] = (int16_t)(s[c] > 32767 ? 32767 : s[c] < -32768 ? -32768 : s[c]);
+        }
+        if (!SDL_PutAudioStreamData(o->stream, tmp, (int)(n * out * 2))) return 0;
+        src += n * in, frames -= n;
+    }
+    return 1;
+}
+
 static void feed(AudioOut *o) {   // under o->lock
     if (!o->started) return;
-    uint64_t frame = 2ull * o->channels;
-    uint64_t ahead = (uint64_t)o->rate * AHEAD_MS / 1000 * frame;
+    uint64_t frame = 2ull * o->channels;              // bytes of a frame from the game
+    uint64_t stream_frame = 2ull * o->out_channels;   // and in the SDL stream, whose bytes pushed / end count
+    uint64_t ahead = (uint64_t)o->rate * AHEAD_MS / 1000 * stream_frame;
     int queued = SDL_GetAudioStreamQueued(o->stream);
     uint64_t in_sdl = queued > 0 ? (uint64_t)queued : 0;
     for (int i = 0; i < o->nq && in_sdl < ahead; i++) {
         Queued *b = &o->q[i];
         if (b->end) continue;
-        if (b->size) {
-            if (o->volume == 1.0f) SDL_PutAudioStreamData(o->stream, (const void *)(uintptr_t)b->data, (int)b->size);
-            else {
-                int16_t tmp[4096];
-                const int16_t *src = (const int16_t *)(uintptr_t)b->data;
-                for (uint64_t k = 0; k < b->size / 2;) {
-                    uint64_t n = b->size / 2 - k < 4096 ? b->size / 2 - k : 4096;
-                    for (uint64_t j = 0; j < n; j++) tmp[j] = (int16_t)((float)src[k + j] * o->volume);
-                    SDL_PutAudioStreamData(o->stream, tmp, (int)(n * 2));
-                    k += n;
-                }
-            }
+        uint64_t frames = b->size / frame, bytes = frames * stream_frame;
+        if (frames) {
+            const void *data = (const void *)(uintptr_t)b->data;
+            if (o->volume == 1.0f && o->out_channels == o->channels) SDL_PutAudioStreamData(o->stream, data, (int)bytes);
+            else put_converted(o, data, frames);
         }
-        o->pushed += b->size;
+        o->pushed += bytes;
         b->end = o->pushed ? o->pushed : 1;
-        in_sdl += b->size;
+        in_sdl += bytes;
     }
     queued = SDL_GetAudioStreamQueued(o->stream);
     if (o->pushed && queued <= 0 && !o->dry) {
@@ -127,7 +148,7 @@ static void out_thread(void *arg) {
                    "buffer from the game), %.1f ms queued now", secs,
                    (unsigned long long)(o->played_frames - o->stat_frames0), secs * o->rate, o->rate,
                    (unsigned long long)o->dry_n, (unsigned long long)o->dry_starved_n,
-                   q > 0 ? q * 1000.0 / (2.0 * o->channels * o->rate) : 0.0);
+                   q > 0 ? q * 1000.0 / (2.0 * o->out_channels * o->rate) : 0.0);
             o->stat_t0 = now, o->stat_frames0 = o->played_frames, o->dry_n = o->dry_starved_n = 0;
         }
         plat_mutex_unlock(&o->lock);
@@ -260,9 +281,10 @@ void ipc_service_audout(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
         AudioOut *o = calloc(1, sizeof *o);
         need(o != NULL, "out of memory");
         o->rate = rate, o->channels = ch, o->volume = 1.0f, o->event = kern_event_new(), o->run = 1;
+        o->out_channels = ch == 2 && audio_host_channels() == 6 ? 6 : ch;
         plat_mutex_init(&o->lock);
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) rt_fatal("audout: SDL audio: %s", SDL_GetError());
-        SDL_AudioSpec spec = {SDL_AUDIO_S16LE, ch, (int)rate};
+        SDL_AudioSpec spec = {SDL_AUDIO_S16LE, (int)o->out_channels, (int)rate};
         o->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
         need(o->stream != NULL, SDL_GetError());
         o->thread = plat_thread_new(out_thread, o, "audout");
@@ -270,7 +292,8 @@ void ipc_service_audout(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
         uint32_t outp[4] = {rate, ch, FMT_PCM16, 1};   // stopped until Start
         ipc_out(rs, outp, sizeof outp);
         rs->move[rs->nmove++] = ipc_session_new("IAudioOut", out_handler, o, out_close);
-        rt_log("audout: opened %u Hz x%u (PCM16) on the default SDL device", rate, ch);
+        rt_log("audout: opened %u Hz x%u (PCM16) on the default SDL device%s", rate, ch,
+               o->out_channels != ch ? ", spread over 5.1 speakers" : "");
         return;
     }
     default: ipc_unimplemented(s, rq);
