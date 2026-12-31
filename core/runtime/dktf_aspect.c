@@ -10,6 +10,8 @@
 // manager (16:9); gameplay code (camera pull-back and framing rules, screen-edge teleports) reads it through
 // CDisplayManager::GetAspectRatio (+0x2c9bdc).
 //
+// The same docked getters give 1440p and 2160p (MP4_OPERATION_MODE).
+//
 // Here: the getters answer the same widths with 16:10 heights (1920x1200 docked, 1152x720 handheld); the two main-view
 // projections get the 16:10 aspect and a vertical FOV widened so the horizontal FOV stays the game's (more of the
 // scene above and below, the same left to right); GetAspectRatio keeps answering 16:9, so the game's camera logic
@@ -32,6 +34,7 @@
 #include "cfg.h"
 #include "dktf_offsets.h"
 #include "host.h"
+#include "ov.h"
 
 #define OFF_SCREEN_W (dktf_off()->screen_w)          // COsContext::GetScreenWidth()
 #define OFF_SCREEN_H (dktf_off()->screen_h)          // COsContext::GetScreenHeight()
@@ -90,14 +93,23 @@ int dktf_aspect_native(void) {
 void dktf_aspect_init(uint64_t main_base) {
     g_main = main_base;
     g_trace = getenv("CB_ASPECT_TRACE") != NULL;
-    if (!dktf_aspect_native()) return;
-    rt_entry_hook_set(g_main + OFF_SCREEN_W, answer, (void *)(uintptr_t)1920);
-    rt_entry_hook_set(g_main + OFF_SCREEN_H, answer, (void *)(uintptr_t)1200);
+    // The docked getters answer 1920x1080; MP4_OPERATION_MODE=1440p|2160p and the 16:10 shape replace that.
+    int w, h, native = dktf_aspect_native();
+    ov_render_size(&w, &h);
+    int high = w > 1920;
+    if (native || high) {
+        int sw = high ? w : 1920, sh = high ? h : 1080;
+        if (native) sh = sw * 10 / 16;
+        rt_entry_hook_set(g_main + OFF_SCREEN_W, answer, (void *)(uintptr_t)sw);
+        rt_entry_hook_set(g_main + OFF_SCREEN_H, answer, (void *)(uintptr_t)sh);
+        rt_log("resolution: docked screen size %dx%d", sw, sh);
+    }
+    if (!native) return;
     rt_entry_hook_set(g_main + OFF_HH_FULL_W, answer, (void *)(uintptr_t)1152);
     rt_entry_hook_set(g_main + OFF_HH_FULL_H, answer, (void *)(uintptr_t)720);
     rt_entry_hook_set(g_main + OFF_HH_CONTENT_W, answer, (void *)(uintptr_t)1152);
     rt_entry_hook_set(g_main + OFF_HH_CONTENT_H, answer, (void *)(uintptr_t)720);
     rt_entry_hook_set(g_main + OFF_BUILD_PERSPECTIVE, hook_persp, NULL);
     rt_entry_hook_set(g_main + OFF_GET_ASPECT, hook_get_aspect, NULL);
-    rt_log("aspect: native 16:10 (MP4_ASPECT=native): 1920x1200 docked, 1152x720 handheld, horizontal FOV kept");
+    rt_log("aspect: native 16:10 (MP4_ASPECT=native): 1152x720 handheld, horizontal FOV kept");
 }

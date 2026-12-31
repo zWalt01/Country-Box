@@ -270,9 +270,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_SET_MODE_EXCLUSIVE] = "Exclusive fullscreen",
     [UI_SET_WINDOW_SIZE_DESC] = "Size of the game window in windowed mode.",
     [UI_SET_RENDER_RES] = "Render resolution",
-    [UI_SET_RENDER_RES_DESC] = "The resolution the game draws at, as on the console: docked or handheld. A lower one "
-                               "is lighter on the GPU; FSR 1 scales it up to the window.",
+    [UI_SET_RENDER_RES_DESC] = "The resolution the game draws at. 1080p (docked) and 720p (handheld) are the console's "
+                               "own; 1440p and 4K need a much faster GPU. FSR 1 scales a lower one up to the window.",
     [UI_SET_RES_1080] = "1920 × 1080 (docked)", [UI_SET_RES_720] = "1280 × 720 (handheld)",
+    [UI_SET_RES_1440] = "2560 × 1440 (1440p)", [UI_SET_RES_2160] = "3840 × 2160 (4K)",
     [UI_SET_RENDER_SCALE_DESC] = "Share of the render resolution the 3D scene is drawn at.",
     [UI_SET_UPSCALER_DESC] = "How the game's picture is scaled to the window. AMD FSR 1 keeps edges and detail sharper "
                              "than bilinear when the window is larger than the picture, and with sharpening on it "
@@ -289,6 +290,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_SET_NA_FIXED_STEP] = "The game advances a fixed 1/60 s per frame: at any rate but 60 it runs too fast or too "
                              "slow (measured: 1.5 times too fast at 90 Hz). Needs a real-time step patch first.",
     [UI_SET_NA_RENDER_SCALE] = "Not available yet in this game: it needs a patch of the game's renderer.",
+    [UI_SET_NA_WINDOW_SIZE] = "Only used when Display mode is Windowed.",
     [UI_SET_NA_NATIVE_ASPECT] = "Not available yet in this game: the game draws 16:9 only (a patch of its camera and "
                                 "picture size is needed).",
 };
@@ -545,9 +547,10 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_SET_MODE_EXCLUSIVE] = "Эксклюзивный полноэкранный",
     [UI_SET_WINDOW_SIZE_DESC] = "Размер окна игры в оконном режиме.",
     [UI_SET_RENDER_RES] = "Разрешение отрисовки",
-    [UI_SET_RENDER_RES_DESC] = "Разрешение, в котором рисует игра, как на консоли: в доке или в портативном режиме. "
-                               "Меньшее легче для GPU; FSR 1 масштабирует его до окна.",
+    [UI_SET_RENDER_RES_DESC] = "Разрешение, в котором рисует игра. 1080p (в доке) и 720p (портативный) — как на консоли; "
+                               "для 1440p и 4K нужна гораздо более мощная видеокарта. Меньшее FSR 1 масштабирует до окна.",
     [UI_SET_RES_1080] = "1920 × 1080 (в доке)", [UI_SET_RES_720] = "1280 × 720 (портативный)",
+    [UI_SET_RES_1440] = "2560 × 1440 (1440p)", [UI_SET_RES_2160] = "3840 × 2160 (4K)",
     [UI_SET_RENDER_SCALE_DESC] = "Доля разрешения отрисовки, в которой рисуется 3D-сцена.",
     [UI_SET_UPSCALER_DESC] = "Как изображение игры масштабируется до окна. AMD FSR 1 сохраняет края и детали чётче "
                              "билинейного, когда окно больше изображения, а с резкостью повышает резкость и при "
@@ -564,6 +567,7 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_SET_NA_FIXED_STEP] = "Игра продвигается на фиксированные 1/60 с за кадр: на любой частоте, кроме 60, она идёт "
                              "слишком быстро или медленно (измерено: в 1,5 раза быстрее на 90 Гц). Сначала нужен патч шага по реальному времени.",
     [UI_SET_NA_RENDER_SCALE] = "Пока недоступно в этой игре: нужен патч отрисовки игры.",
+    [UI_SET_NA_WINDOW_SIZE] = "Используется только в оконном режиме.",
     [UI_SET_NA_NATIVE_ASPECT] = "Пока недоступно в этой игре: игра рисует только 16:9 (нужен патч её камеры и размера "
                                 "картинки).",
 };

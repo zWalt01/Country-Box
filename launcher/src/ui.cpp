@@ -1621,8 +1621,20 @@ bool Ui::set_setting(const std::string &key, const std::string &value) {
     return true;
 }
 
+// The window size means nothing outside windowed mode. Decided here from the dump, so games built earlier get it too.
+static bool window_size_inactive(const Json &dump, const Json &row) {
+    if (row["key"].s() != "video.window_size") return false;
+    const Json &groups = dump["groups"];
+    for (size_t i = 0; i < groups.size(); i++) {
+        const Json &rows = groups[i]["rows"];
+        for (size_t k = 0; k < rows.size(); k++)
+            if (rows[k]["key"].s() == "video.display_mode") return rows[k]["value"].s() != "windowed";
+    }
+    return false;
+}
+
 bool Ui::step_setting(const Json &row, int dir) {
-    if (!row["unavailable"].is_null() || row["set_by_env"].truthy()) return false;
+    if (!row["unavailable"].is_null() || row["set_by_env"].truthy() || window_size_inactive(dump_, row)) return false;
     std::string key = row["key"].s();
     if (row["type"].s() == "range") {
         double v = atof(row["value"].s().c_str()), st = row["step"].n(1), lo = row["min"].n(), hi = row["max"].n();
@@ -1700,7 +1712,8 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
         ImGuiID iid = ImGui::GetItemID();
         if (focus_take()) ImGui::SetFocusID(iid, ImGui::GetCurrentWindow()), GImGui->NavHighlightItemUnderNav = true;
         bool foc = ImGui::IsItemFocused(), hov = ImGui::IsItemHovered();
-        bool locked = !row["unavailable"].is_null() || row["set_by_env"].truthy();
+        bool inactive = window_size_inactive(dump_, row);
+        bool locked = !row["unavailable"].is_null() || row["set_by_env"].truthy() || inactive;
         bool range = row["type"].s() == "range";
         ImVec2 v0(p.x + rw - vw - 14 * s_, p.y + 9 * s_), v1(p.x + rw - 14 * s_, p.y + rh - 9 * s_);
         // Apply the change before this row is drawn, then keep drawing the rows under it and the description.
@@ -1844,6 +1857,7 @@ void Ui::draw_settings(ImVec2 mn, ImVec2 mx) {
         float yy = dy + 14 * s_ + text_size(fonts.small, d, tw).y;
         std::string extra = !why.empty() ? "Not available yet: " + why : "";
         if (extra.empty() && !reasons.empty()) extra = reasons.begin()->second + " not available yet: " + reasons.begin()->first;
+        if (extra.empty() && window_size_inactive(dump_, row)) extra = "Only used when Display mode is Windowed.";
         if (!extra.empty()) text_at(fonts.small, V(x + 16 * s_, yy), art::kWarn, extra, tw);
     } else {
         text_at(fonts.small, V(x + 16 * s_, dy + 10 * s_), art::kMuted,

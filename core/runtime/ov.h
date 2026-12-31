@@ -12,4 +12,5 @@
 // ---- ov_system.c
 extern uint32_t ov_oe_perf_config[2];     // SetPerformanceConfiguration's last request per PerformanceMode (ov_system.c)
 int ov_handheld(void);                     // MP4_OPERATION_MODE=handheld (default docked); fatal on another value
+void ov_render_size(int *w, int *h);       // the display size of MP4_OPERATION_MODE: 1080p, 720p, 1440p or 2160p
 const char *ov_language(void);             // the game's language, a Switch language code ("en-US", "zh-Hans", ...)

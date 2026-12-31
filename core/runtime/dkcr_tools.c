@@ -25,6 +25,7 @@
 #include "dkcr_offsets.h"
 #include "host.h"
 #include "level_run.h"
+#include "ov.h"
 #include "platform/platform.h"
 
 #define OFF_LOAD_SCENE_TIE_WIPE (dkcr_off()->off_load_scene_tie_wipe)   // SceneLoader.LoadSceneTieWipe(ETransitionType)
@@ -247,6 +248,68 @@ int dkcr_tools_frame(uint64_t frame) {
 
 void dkcr_tools_finish(const char *why) { level_run_finish(why); }
 
+// MP4_OPERATION_MODE=1440p|2160p: Unity picks its screen size in one function, from the operation mode (1920x1080
+// docked, 1280x720 handheld), and the game never asks the console for the display size. It answers the chosen size.
+static int g_screen_hooked;
+
+static int hook_screen_size(Cpu *c, void *arg) {
+    int first = (int)(uintptr_t)arg, w, h;
+    ov_render_size(&w, &h);
+    int32_t *pw = arg_p(c, first), *ph = arg_p(c, first + 1);
+    static int logged;
+    if (logged++ < 4) rt_log("resolution: Unity asked for its screen size (was %dx%d), answering %dx%d", *pw, *ph, w, h);
+    *pw = w, *ph = h;
+    ret_x(c, 0);
+    return 1;
+}
+
+// The back buffer: Unity creates its render surface and the window's NVN textures at a fixed 1920x1080 in the graphics device's
+// setup, whatever size it chose. Only those calls (by return address) get the chosen size.
+static int hook_create_surface(Cpu *c, void *arg) {
+    (void)arg;
+    if (c->x[30] - g_main != dkcr_off()->ret_create_surface || (uint32_t)c->x[2] != 1920 || (uint32_t)c->x[3] != 1080) return 0;
+    int w, h;
+    ov_render_size(&w, &h);
+    rt_log("resolution: back buffer surface 1920x1080 -> %dx%d", w, h);
+    c->x[2] = (uint32_t)w, c->x[3] = (uint32_t)h;
+    return 0;
+}
+
+// The pictures the transitions draw into (the loading screen and tie wipe, the Tiki death screen) are 1920x1080 for docked.
+static int hook_create_texture(Cpu *c, void *arg) {
+    (void)arg;
+    if ((uint32_t)c->x[1] != 1920 || (uint32_t)c->x[2] != 1080) return 0;
+    int w, h;
+    ov_render_size(&w, &h);
+    rt_log("resolution: loading screen texture 1920x1080 -> %dx%d", w, h);
+    c->x[1] = (uint32_t)w, c->x[2] = (uint32_t)h;
+    return 0;
+}
+
+static int hook_rt_initialize(Cpu *c, void *arg) {
+    (void)arg;
+    if (c->x[30] - g_main != dkcr_off()->ret_death_texture || (uint32_t)c->x[1] != 1920 || (uint32_t)c->x[2] != 1080) return 0;
+    int w, h;
+    ov_render_size(&w, &h);
+    rt_log("resolution: death screen texture 1920x1080 -> %dx%d", w, h);
+    c->x[1] = (uint32_t)w, c->x[2] = (uint32_t)h;
+    return 0;
+}
+
+int dkcr_window_size(uint64_t ret, uint32_t *w, uint32_t *h) {   // nvn_api_obj.c nvnTextureBuilderSetSize2D
+    if (!g_screen_hooked || *w != 1920 || *h != 1080) return 0;
+    for (int i = 0; i < 3; i++) {
+        if (ret - g_main != dkcr_off()->ret_window_size[i]) continue;
+        int rw, rh;
+        ov_render_size(&rw, &rh);
+        static int logged;
+        if (logged++ < 4) rt_log("resolution: window texture 1920x1080 -> %dx%d (call %d)", rw, rh, i);
+        *w = (uint32_t)rw, *h = (uint32_t)rh;
+        return 1;
+    }
+    return 0;
+}
+
 void dkcr_tools_init(void) {
     for (int i = 0; i < ldr_count(); i++)
         if (!strcmp(ldr_module(i)->name, "main")) g_main = ldr_module(i)->base;
@@ -254,6 +317,15 @@ void dkcr_tools_init(void) {
     dkcr_options_init(g_main);   // the PC settings in the game's Options screen (dkcr_options.c)
     // Every hook below is at a Returns HD address: another game (Tropical Freeze shares CB_LAUNCH_MODE) gets none.
     if (rt_program_id() != 0x01009D901BC56000ull || !dkcr_off_or_null()) return;
+    int rw, rh;
+    ov_render_size(&rw, &rh);
+    if (rw > 1920) {
+        rt_entry_hook_set(g_main + dkcr_off()->fn_screen_size, hook_screen_size, (void *)(uintptr_t)dkcr_off()->screen_size_arg);
+        rt_entry_hook_set(g_main + dkcr_off()->fn_create_surface, hook_create_surface, NULL);
+        rt_entry_hook_set(g_main + dkcr_off()->fn_create_texture, hook_create_texture, NULL);
+        rt_entry_hook_set(g_main + dkcr_off()->fn_rt_initialize, hook_rt_initialize, NULL);
+        g_screen_hooked = 1;
+    }
     const char *w = getenv("CB_WARP");
     if (w && *w) {
         g_warp = w;
