@@ -212,7 +212,7 @@ def main():
     ap.add_argument('--fonts', type=Path, help='the open fonts (tools/fetch_fonts.py output) to place in <out>/fonts '
                                                '(default $CB_FONTS_CACHE or ~/.cache/country-box/fonts; optional)')
     ap.add_argument('--game', help='games/<game> whose shader lists go next to the binary (default: dkcrhd for a '
-                                   'Unity RomFS, dktf for a RomFS with MaterialArchive.arc)')
+                                   'Unity RomFS, dkctf for a RomFS with MaterialArchive.arc)')
     a = ap.parse_args()
     gen, out = a.gen.resolve(), a.out.resolve()
     try:
@@ -244,7 +244,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     # The game: --game, else told from the RomFS (the version tables of build_game.py are per game).
     game = a.game or ('dkcrhd' if (paths['romfs'] / 'Data' / 'globalgamemanagers').is_file()
-                      else 'dktf' if (paths['romfs'] / 'MaterialArchive.arc').is_file() else None)
+                      else 'dkctf' if (paths['romfs'] / 'MaterialArchive.arc').is_file() else None)
     bg.write_if_changed(out / 'modules.c', bg.module_glue(layout, names, exefs_hashes(paths['exefs'], names), paths,
                                                           a.version, game))
     if (paths['romfs'] / 'index.json').is_file():

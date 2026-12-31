@@ -993,8 +993,7 @@ bool PrepareJob::place_runtime_files() {
         fs::copy_file(xlate + ".id", build_dir_ + "/mp4_xlate.id", fs::copy_options::overwrite_existing, ec);
 #endif
     for (const char *name : {"shader-list.bin", "pipeline-list.bin", "shader-patches.bin"}) {
-        // the shader lists of Tropical Freeze live in games/dktf (the runtime's name), its manifest in games/dkctf
-        std::string from = payload_ + "/games/" + (game_ == "dkctf" ? std::string("dktf") : game_) + "/" + name;
+        std::string from = payload_ + "/games/" + game_ + "/" + name;
         if (fs::is_regular_file(from, ec))
             fs::copy_file(from, build_dir_ + "/" + name, fs::copy_options::overwrite_existing, ec);
     }
